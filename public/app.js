@@ -4414,9 +4414,19 @@ if (reportButton) {
 }
 
 switchTab(getPreferredTab(), { persist: false });
+// Back/forward and links like index.html#minor switch tabs without a reload.
+window.addEventListener("hashchange", () => {
+  const target = String(window.location.hash || "").replace(/^#/, "");
+  if (hasTab(target)) {
+    switchTab(target);
+    window.scrollTo(0, 0);
+  }
+});
+
 // The URL hash names the open tab; don't let the browser jump to the section.
 if (window.location.hash) {
-  window.addEventListener("load", () => window.scrollTo(0, 0), { once: true });
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  window.addEventListener("load", () => setTimeout(() => window.scrollTo(0, 0), 0), { once: true });
   requestAnimationFrame(() => window.scrollTo(0, 0));
 }
 initializeInsightModal();
