@@ -10,9 +10,10 @@
       integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=2" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="ambient">
       <div class="orb orb-1"></div>
       <div class="orb orb-2"></div>
@@ -80,18 +81,18 @@
         <nav class="nav nav-sidebar">
           <a href="index.html" class="nav-btn">Back to Dashboard</a>
           <button class="nav-btn active" data-tab="minor">Minor Offense</button>
-          <button class="nav-btn" data-tab="major">Major Offense</button>
-          <button class="nav-btn" data-tab="uniform">Non-Wearing Uniform</button>
-          <button class="nav-btn" data-tab="gatepass">Gatepass</button>
-          <button class="nav-btn" data-tab="goodmoral">Good Moral</button>
-          <button class="nav-btn" data-tab="idreplacement">ID Replacement</button>
-          <button class="nav-btn" data-tab="leaveofabsence">Leave of Absence</button>
-          <button class="nav-btn" id="logout-btn">Logout</button>
+          <button type="button" class="nav-btn" data-tab="major">Major Offense</button>
+          <button type="button" class="nav-btn" data-tab="uniform">Non-Wearing Uniform</button>
+          <button type="button" class="nav-btn" data-tab="gatepass">Gatepass</button>
+          <button type="button" class="nav-btn" data-tab="goodmoral">Good Moral</button>
+          <button type="button" class="nav-btn" data-tab="idreplacement">ID Replacement</button>
+          <button type="button" class="nav-btn" data-tab="leaveofabsence">Leave of Absence</button>
+          <button type="button" class="nav-btn nav-btn-logout" id="logout-btn">Logout</button>
         </nav>
       </div>
     </div>
 
-    <main class="container-fluid container-xl">
+    <main id="main-content" tabindex="-1" class="container-fluid container-xl">
       <div class="hero" style="margin-bottom: 2rem;">
         <div>
           <p class="eyebrow">Archive Management</p>
@@ -294,7 +295,7 @@
 
     <script src="runtime-config.js?v=5"></script>
     <script type="module" src="auth-guard.js?v=5"></script>
-    <script type="module" src="archived-records.js?v=5"></script>
+    <script type="module" src="archived-records.js?v=6"></script>
     <script
       src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
       integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"

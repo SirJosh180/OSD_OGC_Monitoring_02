@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
+import { toast, confirmDialog } from "./ui-feedback.js?v=1";
 
 const menuButton = document.querySelector("#case-dismissal-menu-btn");
 const drawer = document.querySelector("#case-dismissal-drawer");
@@ -544,11 +545,15 @@ async function loadDismissedCases() {
 
 async function restoreCase(recordId) {
   if (!canManageDismissals()) {
-    alert("Read-only access: Head can view records only.");
+    toast("Read-only access: Head can view records only.", { type: "error" });
     return;
   }
 
-  const confirmed = window.confirm("Restore this case back to Major Offense?");
+  const confirmed = await confirmDialog({
+    title: "Restore this case?",
+    message: "The case moves back to the Major Offense log.",
+    confirmText: "Restore case",
+  });
   if (!confirmed) return;
 
   try {
@@ -563,9 +568,10 @@ async function restoreCase(recordId) {
     if (error) throw error;
 
     await loadDismissedCases();
+    toast("Case restored to Major Offense.", { type: "success" });
   } catch (error) {
     console.error("Failed to restore case:", error);
-    alert(error.message || "Unable to restore case.");
+    toast(error.message || "Unable to restore case.", { type: "error" });
   }
 }
 
@@ -615,3 +621,10 @@ requireDismissalAccess()
     console.error("Dismissal access error:", error);
     window.location.href = "login.html";
   });
+
+// Show the confirmation left by the Major Offense page after moving a case here.
+const dismissalNotice = sessionStorage.getItem("caseDismissalNotice");
+if (dismissalNotice) {
+  sessionStorage.removeItem("caseDismissalNotice");
+  toast(dismissalNotice, { type: "success" });
+}

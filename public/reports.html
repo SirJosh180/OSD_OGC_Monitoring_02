@@ -10,7 +10,7 @@
       integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=2" />
     <style>
       .report-section {
         margin-bottom: 3rem;
@@ -122,6 +122,7 @@
     </style>
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="ambient">
       <div class="orb orb-1"></div>
       <div class="orb orb-2"></div>
@@ -171,19 +172,19 @@
       <div class="offcanvas-body">
         <nav class="nav nav-sidebar">
           <button class="nav-btn active" data-section="overview">Overview</button>
-          <button class="nav-btn" data-section="minor-offenses">Minor Offenses</button>
-          <button class="nav-btn" data-section="major-offenses">Major Offenses</button>
-          <button class="nav-btn" data-section="uniform-violations">Uniform Violations</button>
-          <button class="nav-btn" data-section="gatepass-requests">Gatepass Requests</button>
-          <button class="nav-btn" data-section="good-moral">Good Moral Requests</button>
-          <button class="nav-btn" data-section="id-replacement">ID Replacement</button>
-          <button class="nav-btn" data-section="leave-of-absence">Leave of Absence</button>
-          <button class="nav-btn" id="logout-btn">Logout</button>
+          <button type="button" class="nav-btn" data-section="minor-offenses">Minor Offenses</button>
+          <button type="button" class="nav-btn" data-section="major-offenses">Major Offenses</button>
+          <button type="button" class="nav-btn" data-section="uniform-violations">Uniform Violations</button>
+          <button type="button" class="nav-btn" data-section="gatepass-requests">Gatepass Requests</button>
+          <button type="button" class="nav-btn" data-section="good-moral">Good Moral Requests</button>
+          <button type="button" class="nav-btn" data-section="id-replacement">ID Replacement</button>
+          <button type="button" class="nav-btn" data-section="leave-of-absence">Leave of Absence</button>
+          <button type="button" class="nav-btn nav-btn-logout" id="logout-btn">Logout</button>
         </nav>
       </div>
     </div>
 
-    <main class="container-fluid container-xl">
+    <main id="main-content" tabindex="-1" class="container-fluid container-xl">
       <!-- Overview Section -->
       <section id="overview-section" class="report-section active" style="display: block;">
         <div class="hero" style="margin-bottom: 2rem;">

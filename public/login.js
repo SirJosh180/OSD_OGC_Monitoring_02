@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
+import { setFormStatus } from "./ui-feedback.js?v=1";
 
 const loginForm = document.querySelector("#login-form");
 const statusEl = document.querySelector("#login-status");
@@ -36,7 +37,7 @@ async function signOutAndReject(supabase, message) {
   localStorage.removeItem("organizationId");
   localStorage.removeItem("userRole");
   localStorage.removeItem("headOrganizationFilterId");
-  statusEl.textContent = message;
+  setFormStatus(statusEl, message, "error");
 }
 
 async function redirectIfLoggedIn() {
@@ -69,7 +70,7 @@ async function redirectIfLoggedIn() {
 if (loginForm) {
   loginForm.addEventListener("submit", async (event) => {
     event.preventDefault();
-    statusEl.textContent = "Signing in...";
+    setFormStatus(statusEl, "Signing in...", "busy");
     const formData = new FormData(loginForm);
     const email = formData.get("email");
     const password = formData.get("password");
@@ -82,7 +83,13 @@ if (loginForm) {
       });
 
       if (error) {
-        statusEl.textContent = error.message || "Login failed.";
+        setFormStatus(
+          statusEl,
+          error.message === "Invalid login credentials"
+            ? "Incorrect email or password. Please try again."
+            : error.message || "Login failed.",
+          "error"
+        );
         return;
       }
 
@@ -97,20 +104,40 @@ if (loginForm) {
       }
 
       persistUserContext(userAccount);
-      statusEl.textContent = "Success! Redirecting...";
+      setFormStatus(statusEl, "Signed in. Redirecting...", "success");
+      loginForm.querySelector("button[type='submit']").disabled = true;
       routeByRole(userAccount?.role);
     } catch (error) {
-      statusEl.textContent =
+      setFormStatus(
+        statusEl,
         error?.message?.includes("Failed to fetch")
-          ? "Unable to reach Supabase. Check internet and SUPABASE_URL."
-          : error.message || "Login failed.";
+          ? "Unable to reach the server. Check your internet connection and try again."
+          : error.message || "Login failed.",
+        "error"
+      );
     }
   });
 }
 
 redirectIfLoggedIn().catch((error) => {
-  statusEl.textContent =
+  setFormStatus(
+    statusEl,
     error?.message?.includes("Failed to fetch")
-      ? "Unable to reach Supabase. Check internet and firewall/VPN."
-      : error.message || "Unable to connect to Supabase.";
+      ? "Unable to reach the server. Check your internet connection, firewall or VPN."
+      : error.message || "Unable to connect to the server.",
+    "error"
+  );
 });
+
+const passwordToggle = document.querySelector("#toggle-password");
+const passwordInput = document.querySelector("#login-password");
+if (passwordToggle && passwordInput) {
+  passwordToggle.addEventListener("click", () => {
+    const show = passwordInput.type === "password";
+    passwordInput.type = show ? "text" : "password";
+    passwordToggle.textContent = show ? "Hide" : "Show";
+    passwordToggle.setAttribute("aria-pressed", show ? "true" : "false");
+    passwordToggle.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    passwordInput.focus();
+  });
+}

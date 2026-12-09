@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
+import { toast, confirmDialog, setFormStatus, enhanceFormValidation } from "./ui-feedback.js?v=1";
 
 const TABLES = {
   minor: "minor_offenses",
@@ -463,6 +464,7 @@ function applyReadOnlyMode() {
       const submitButton = form.querySelector("[data-submit-label]");
       if (submitButton) {
         submitButton.disabled = true;
+        submitButton.dataset.readOnly = "true";
         submitButton.textContent = "Read Only";
       }
 
@@ -817,6 +819,83 @@ function escapeHtml(value) {
   return element.innerHTML;
 }
 
+// ---- Table states (loading / empty / error) and result counts ----
+const loadFailures = new Set();
+
+function getRecordTableBodies() {
+  return [
+    tableBody,
+    majorTableBody,
+    uniformTableBody,
+    gatepassTableBody,
+    goodmoralTableBody,
+    idreplacementTableBody,
+    leaveofabsenceTableBody,
+  ].filter(Boolean);
+}
+
+function getTableColumnCount(tbody) {
+  const headerRows = tbody?.closest("table")?.querySelectorAll("thead tr") || [];
+  let maxColumns = 1;
+  headerRows.forEach((row) => {
+    let columns = 0;
+    row.querySelectorAll("th").forEach((cell) => {
+      columns += Number(cell.getAttribute("colspan") || 1);
+    });
+    maxColumns = Math.max(maxColumns, columns);
+  });
+  return maxColumns;
+}
+
+function showTablesLoading() {
+  getRecordTableBodies().forEach((tbody) => {
+    tbody.innerHTML = `<tr><td colspan="${getTableColumnCount(tbody)}" class="table-state is-loading"><span class="table-state-spinner" aria-hidden="true"></span>Loading records...</td></tr>`;
+  });
+}
+
+function hasActiveFilters(tbody) {
+  const filterBar = tbody?.closest(".tab")?.querySelector(".filter-bar");
+  if (!filterBar) return false;
+  return [...filterBar.querySelectorAll("input")].some((input) => String(input.value || "").trim() !== "");
+}
+
+function getEmptyStateMessage(tbody) {
+  if (loadFailures.has(tbody)) {
+    return "Records could not be loaded. Check your connection, then reload the page or pick the period again.";
+  }
+  if (hasActiveFilters(tbody)) {
+    return "No records match your search or date range. Clear the filters to see every record.";
+  }
+  const { year, semester } = getAcademicPeriod();
+  if (!canEditRecords()) {
+    return `No records for ${semester} AY ${year}.`;
+  }
+  return `No records for ${semester} AY ${year} yet. Use the form above to add the first one.`;
+}
+
+function updateResultCount(filterScope, shown, total) {
+  if (!filterScope) return;
+  const section = filterScope.closest(".tab") || filterScope.parentElement;
+  let counter = section?.querySelector(".result-count");
+  if (!counter) {
+    counter = document.createElement("p");
+    counter.className = "result-count";
+    counter.setAttribute("aria-live", "polite");
+    const actions = section?.querySelector(".sheet-actions");
+    if (actions) actions.prepend(counter);
+    else filterScope.insertAdjacentElement("afterend", counter);
+  }
+  const tbody = section?.querySelector("tbody");
+  if (tbody && loadFailures.has(tbody)) {
+    counter.textContent = "";
+    return;
+  }
+  counter.textContent =
+    shown === total
+      ? `${total} record${total === 1 ? "" : "s"}`
+      : `Showing ${shown} of ${total} record${total === 1 ? "" : "s"}`;
+}
+
 function hasTab(targetId) {
   return [...tabs].some((tab) => tab.id === targetId);
 }
@@ -848,8 +927,18 @@ function switchTab(targetId, options = {}) {
     tab.classList.toggle("active", tab.id === targetId);
   });
   navButtons.forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === targetId);
+    const isActive = btn.dataset.tab === targetId;
+    btn.classList.toggle("active", isActive);
+    if (isActive) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
+
+  const activeNavButton = [...navButtons].find((btn) => btn.dataset.tab === targetId);
+  const tabLabel = activeNavButton ? activeNavButton.textContent.trim() : "";
+  document.title = tabLabel ? `${tabLabel} | OSD & OGC Monitoring` : "OSD & OGC Monitoring Websystem";
+  if (window.location.hash !== `#${targetId}`) {
+    history.replaceState(null, "", `#${targetId}`);
+  }
 
   if (persist) {
     localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, targetId);
@@ -2632,11 +2721,12 @@ async function saveGoodMoralRecord(payload, editId) {
     else await createRow(TABLES.goodmoral, payload);
 
     setFormEditState(goodmoralForm, false);
-    goodmoralStatus.textContent = editId ? "Record updated." : "Record saved.";
+    setFormStatus(goodmoralStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
     await loadGoodmoralRecords();
     await loadDashboard();
   } catch (error) {
-    goodmoralStatus.textContent = error.message || "Something went wrong. Please try again.";
+    setFormStatus(goodmoralStatus, error.message || "Something went wrong. Please try again.", "error");
   }
 }
 
@@ -3146,7 +3236,7 @@ function renderRows(records) {
   tableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="12">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="12" class="table-state">${escapeHtml(getEmptyStateMessage(tableBody))}</td>`;
     tableBody.appendChild(row);
     return;
   }
@@ -3175,7 +3265,7 @@ function renderMajorRows(records) {
   majorTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="15">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="15" class="table-state">${escapeHtml(getEmptyStateMessage(majorTableBody))}</td>`;
     majorTableBody.appendChild(row);
     return;
   }
@@ -3207,7 +3297,7 @@ function renderUniformRows(records) {
   uniformTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(uniformTableBody))}</td>`;
     uniformTableBody.appendChild(row);
     return;
   }
@@ -3235,7 +3325,7 @@ function renderGatepassRows(records) {
   gatepassTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(gatepassTableBody))}</td>`;
     gatepassTableBody.appendChild(row);
     return;
   }
@@ -3263,7 +3353,7 @@ function renderGoodmoralRows(records) {
   goodmoralTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(goodmoralTableBody))}</td>`;
     goodmoralTableBody.appendChild(row);
     return;
   }
@@ -3338,6 +3428,7 @@ function applyMinorFilters() {
     return inRange && matches;
   });
   renderRows(filtered);
+  updateResultCount(minorFilter, filtered.length, minorRecords.length);
 }
 
 function applyMajorFilters() {
@@ -3352,6 +3443,7 @@ function applyMajorFilters() {
     return inRange && matches;
   });
   renderMajorRows(filtered);
+  updateResultCount(majorFilter, filtered.length, majorRecords.length);
 }
 
 function applyUniformFilters() {
@@ -3366,6 +3458,7 @@ function applyUniformFilters() {
     return inRange && matches;
   });
   renderUniformRows(filtered);
+  updateResultCount(uniformFilter, filtered.length, uniformRecords.length);
 }
 
 function applyGatepassFilters() {
@@ -3380,6 +3473,7 @@ function applyGatepassFilters() {
     return inRange && matches;
   });
   renderGatepassRows(filtered);
+  updateResultCount(gatepassFilter, filtered.length, gatepassRecords.length);
 }
 
 function applyGoodmoralFilters() {
@@ -3394,13 +3488,14 @@ function applyGoodmoralFilters() {
     return inRange && matches;
   });
   renderGoodmoralRows(filtered);
+  updateResultCount(goodmoralFilter, filtered.length, goodmoralRecords.length);
 }
 
 function renderIdreplacementRows(records) {
   idreplacementTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(idreplacementTableBody))}</td>`;
     idreplacementTableBody.appendChild(row);
     return;
   }
@@ -3436,13 +3531,14 @@ function applyIdreplacementFilters() {
     return inRange && matches;
   });
   renderIdreplacementRows(filtered);
+  updateResultCount(idreplacementFilter, filtered.length, idreplacementRecords.length);
 }
 
 function renderLeaveofabsenceRows(records) {
   leaveofabsenceTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(leaveofabsenceTableBody))}</td>`;
     leaveofabsenceTableBody.appendChild(row);
     return;
   }
@@ -3478,6 +3574,7 @@ function applyLeaveofabsenceFilters() {
     return inRange && matches;
   });
   renderLeaveofabsenceRows(filtered);
+  updateResultCount(leaveofabsenceFilter, filtered.length, leaveofabsenceRecords.length);
 }
 
 function setupFilters(scopeElement, applyFn) {
@@ -3509,6 +3606,12 @@ function setFormEditState(form, isEditing) {
   const submitButton = form.querySelector("[data-submit-label]");
   const cancelButton = form.querySelector("[data-edit-cancel]");
 
+  const heading = form.querySelector(".form-header h3");
+  form.classList.toggle("is-editing", Boolean(isEditing));
+  if (heading) {
+    heading.textContent = isEditing ? "Edit Record" : "Create Record";
+  }
+
   if (isEditing) {
     if (submitButton) {
       submitButton.textContent = "Update Record";
@@ -3530,7 +3633,11 @@ function setFormEditState(form, isEditing) {
 
 function fillForm(form, record, fields) {
   if (!form || !record) return;
-  fields.forEach((field) => {
+  // Use the form's own field names so every input is filled even when the
+  // hand-kept list drifts from the markup (e.g. complainant vs reported_by).
+  const formFields = [...new Set([...form.elements].map((element) => element.name).filter(Boolean))];
+  const fieldNames = formFields.length ? formFields : fields;
+  fieldNames.forEach((field) => {
     if (field === "sex") {
       const radio = form.querySelector(`input[name="sex"][value="${record.sex}"]`);
       if (radio) radio.checked = true;
@@ -3551,7 +3658,7 @@ function attachRowActions({ tableElement, tableName, getRecords, form, fields, r
     const dismissButton = event.target.closest("[data-action='dismiss']");
 
     if ((editButton || archiveButton || dismissButton) && !canEditRecords()) {
-      alert("Read-only access: Head can view and export records only.");
+      toast("Read-only access: Head can view and export records only.", { type: "error" });
       return;
     }
 
@@ -3564,37 +3671,53 @@ function attachRowActions({ tableElement, tableName, getRecords, form, fields, r
       fillForm(form, record, fields);
       setFormEditState(form, true);
       form.scrollIntoView({ behavior: "smooth", block: "start" });
+      const firstField = form.querySelector("input:not([type='hidden']):not([readonly]), select, textarea");
+      if (firstField) firstField.focus({ preventScroll: true });
       return;
     }
 
     if (archiveButton) {
       const id = archiveButton.dataset.id;
       if (!id) return;
-      const confirmed = window.confirm("Archive this record? You can view and restore it later from the Archive page.");
+      const confirmed = await confirmDialog({
+        title: "Archive this record?",
+        message: "It will move to Archived Records, where you can view or restore it later.",
+        confirmText: "Archive",
+      });
       if (!confirmed) return;
 
-    try {
-      await archiveRow(tableName, id);
-      await reloadFn();
-      await loadDashboard();
-      alert("Record archived successfully!");
-    } catch (error) {
-      alert(error.message || "Unable to archive record.");
-    }
+      archiveButton.disabled = true;
+      try {
+        await archiveRow(tableName, id);
+        if (form?.dataset.editId === String(id)) setFormEditState(form, false);
+        await reloadFn();
+        await loadDashboard();
+        toast("Record archived. You can restore it from Archived Records.", { type: "success" });
+      } catch (error) {
+        archiveButton.disabled = false;
+        toast(error.message || "Unable to archive record.", { type: "error" });
+      }
     }
 
     if (dismissButton) {
       const id = dismissButton.dataset.id;
       if (!id) return;
-      const confirmed = window.confirm("Are you sure you want to move this case to dismissal?");
+      const confirmed = await confirmDialog({
+        title: "Move this case to Case Dismissal?",
+        message: "The case leaves the Major Offense log. You can restore it from the Case Dismissal page.",
+        confirmText: "Move to Dismissal",
+        danger: true,
+      });
       if (!confirmed) return;
 
+      dismissButton.disabled = true;
       try {
         await dismissMajorRow(id);
         sessionStorage.setItem("caseDismissalNotice", "Case moved to dismissal successfully.");
         window.location.href = CASE_DISMISSAL_PAGE;
       } catch (error) {
-        alert(error.message || "Unable to move case to dismissal.");
+        dismissButton.disabled = false;
+        toast(error.message || "Unable to move case to dismissal.", { type: "error" });
       }
     }
   });
@@ -3609,6 +3732,7 @@ function attachCancelEdit(form) {
 
 async function loadRecords() {
   try {
+    loadFailures.delete(tableBody);
     const queryContext = { orgId: await getScopedReadOrganizationId(), period: getAcademicPeriodRange() };
     const [periodRows, tagRows] = await Promise.all([
       fetchTableRows(TABLES.minor, "date_of_complaint", queryContext),
@@ -3620,6 +3744,7 @@ async function loadRecords() {
     applyMinorFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(tableBody);
     minorRecords = [];
     goodmoralTagMinorRecords = [];
     renderRows([]);
@@ -3629,6 +3754,7 @@ async function loadRecords() {
 
 async function loadMajorRecords() {
   try {
+    loadFailures.delete(majorTableBody);
     const queryContext = { orgId: await getScopedReadOrganizationId(), period: getAcademicPeriodRange() };
     const [periodRows, tagRows] = await Promise.all([
       fetchTableRows(TABLES.major, "date_of_complaint", queryContext),
@@ -3640,6 +3766,7 @@ async function loadMajorRecords() {
     applyMajorFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(majorTableBody);
     majorRecords = [];
     goodmoralTagMajorRecords = [];
     renderMajorRows([]);
@@ -3947,10 +4074,12 @@ async function loadDashboard() {
 
 async function loadUniformRecords() {
   try {
+    loadFailures.delete(uniformTableBody);
     uniformRecords = await fetchTableRows(TABLES.uniform, "date");
     applyUniformFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(uniformTableBody);
     uniformRecords = [];
     renderUniformRows([]);
     updateDashboardCounters();
@@ -3959,10 +4088,12 @@ async function loadUniformRecords() {
 
 async function loadGatepassRecords() {
   try {
+    loadFailures.delete(gatepassTableBody);
     gatepassRecords = await fetchTableRows(TABLES.gatepass, "date");
     applyGatepassFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(gatepassTableBody);
     gatepassRecords = [];
     renderGatepassRows([]);
     updateDashboardCounters();
@@ -3971,6 +4102,7 @@ async function loadGatepassRecords() {
 
 async function loadGoodmoralRecords() {
   try {
+    loadFailures.delete(goodmoralTableBody);
     const queryContext = { orgId: await getScopedReadOrganizationId(), period: getAcademicPeriodRange() };
     const [goodmoralRows, minorTagRows, majorTagRows] = await Promise.all([
       fetchTableRows(TABLES.goodmoral, "date", queryContext),
@@ -3984,6 +4116,7 @@ async function loadGoodmoralRecords() {
     applyGoodmoralFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(goodmoralTableBody);
     goodmoralRecords = [];
     renderGoodmoralRows([]);
     updateDashboardCounters();
@@ -3992,10 +4125,12 @@ async function loadGoodmoralRecords() {
 
 async function loadIdreplacementRecords() {
   try {
+    loadFailures.delete(idreplacementTableBody);
     idreplacementRecords = await fetchTableRows(TABLES.idreplacement, "date");
     applyIdreplacementFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(idreplacementTableBody);
     idreplacementRecords = [];
     renderIdreplacementRows([]);
     updateDashboardCounters();
@@ -4004,10 +4139,12 @@ async function loadIdreplacementRecords() {
 
 async function loadLeaveofabsenceRecords() {
   try {
+    loadFailures.delete(leaveofabsenceTableBody);
     leaveofabsenceRecords = await fetchTableRows(TABLES.leaveofabsence, "date");
     applyLeaveofabsenceFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(leaveofabsenceTableBody);
     leaveofabsenceRecords = [];
     renderLeaveofabsenceRows([]);
     updateDashboardCounters();
@@ -4017,6 +4154,7 @@ async function loadLeaveofabsenceRecords() {
 async function reloadAllDataForCurrentScope() {
   setAcademicPeriodLoading(true);
   try {
+    showTablesLoading();
     const [orgId, period] = await Promise.all([
       getScopedReadOrganizationId(),
       Promise.resolve(getAcademicPeriodRange()),
@@ -4057,6 +4195,24 @@ async function reloadAllDataForCurrentScope() {
     goodmoralRecords = goodmoralResult.status === "fulfilled" ? (goodmoralResult.value || []) : [];
     idreplacementRecords = idreplacementResult.status === "fulfilled" ? (idreplacementResult.value || []) : [];
     leaveofabsenceRecords = leaveofabsenceResult.status === "fulfilled" ? (leaveofabsenceResult.value || []) : [];
+
+    if (minorResult.status === "rejected") loadFailures.add(tableBody);
+    else loadFailures.delete(tableBody);
+    if (majorResult.status === "rejected") loadFailures.add(majorTableBody);
+    else loadFailures.delete(majorTableBody);
+    if (uniformResult.status === "rejected") loadFailures.add(uniformTableBody);
+    else loadFailures.delete(uniformTableBody);
+    if (gatepassResult.status === "rejected") loadFailures.add(gatepassTableBody);
+    else loadFailures.delete(gatepassTableBody);
+    if (goodmoralResult.status === "rejected") loadFailures.add(goodmoralTableBody);
+    else loadFailures.delete(goodmoralTableBody);
+    if (idreplacementResult.status === "rejected") loadFailures.add(idreplacementTableBody);
+    else loadFailures.delete(idreplacementTableBody);
+    if (leaveofabsenceResult.status === "rejected") loadFailures.add(leaveofabsenceTableBody);
+    else loadFailures.delete(leaveofabsenceTableBody);
+    if (loadFailures.size) {
+      toast("Some records could not be loaded. Check your connection and try again.", { type: "error" });
+    }
 
     flagGoodMoralFromMinor();
     applyMinorFilters();
@@ -4144,10 +4300,10 @@ if (recordForm) {
   recordForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      formStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(formStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    formStatus.textContent = "Saving record...";
+    setFormStatus(formStatus, "Saving record...", "busy");
     const formData = new FormData(recordForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = recordForm.dataset.editId;
@@ -4157,11 +4313,12 @@ if (recordForm) {
       else await createRow(TABLES.minor, payload);
 
       setFormEditState(recordForm, false);
-      formStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(formStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadRecords();
       await loadDashboard();
     } catch (error) {
-      formStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(formStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4170,10 +4327,10 @@ if (majorForm) {
   majorForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      majorStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(majorStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    majorStatus.textContent = "Saving record...";
+    setFormStatus(majorStatus, "Saving record...", "busy");
     const formData = new FormData(majorForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = majorForm.dataset.editId;
@@ -4183,11 +4340,12 @@ if (majorForm) {
       else await createRow(TABLES.major, payload);
 
       setFormEditState(majorForm, false);
-      majorStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(majorStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadMajorRecords();
       await loadDashboard();
     } catch (error) {
-      majorStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(majorStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4196,10 +4354,10 @@ if (uniformForm) {
   uniformForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      uniformStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(uniformStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    uniformStatus.textContent = "Saving record...";
+    setFormStatus(uniformStatus, "Saving record...", "busy");
     const formData = new FormData(uniformForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = uniformForm.dataset.editId;
@@ -4209,11 +4367,12 @@ if (uniformForm) {
       else await createRow(TABLES.uniform, payload);
 
       setFormEditState(uniformForm, false);
-      uniformStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(uniformStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadUniformRecords();
       await loadDashboard();
     } catch (error) {
-      uniformStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(uniformStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4222,10 +4381,10 @@ if (gatepassForm) {
   gatepassForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      gatepassStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(gatepassStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    gatepassStatus.textContent = "Saving record...";
+    setFormStatus(gatepassStatus, "Saving record...", "busy");
     const formData = new FormData(gatepassForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = gatepassForm.dataset.editId;
@@ -4235,11 +4394,12 @@ if (gatepassForm) {
       else await createRow(TABLES.gatepass, payload);
 
       setFormEditState(gatepassForm, false);
-      gatepassStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(gatepassStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadGatepassRecords();
       await loadDashboard();
     } catch (error) {
-      gatepassStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(gatepassStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4248,7 +4408,7 @@ if (goodmoralForm) {
   goodmoralForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      goodmoralStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(goodmoralStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
     const formData = new FormData(goodmoralForm);
@@ -4258,7 +4418,7 @@ if (goodmoralForm) {
 
     if (offenseSummary.totalCount > 0) {
       pendingGoodmoralSubmission = { payload, editId };
-      goodmoralStatus.textContent = "Existing offense records found. Review the popup before saving.";
+      setFormStatus(goodmoralStatus, "Existing offense records found. Review the popup before saving.", "info");
       openGoodMoralOffenseModal({
         record: payload,
         mode: "confirm",
@@ -4267,7 +4427,7 @@ if (goodmoralForm) {
       return;
     }
 
-    goodmoralStatus.textContent = "Saving record...";
+    setFormStatus(goodmoralStatus, "Saving record...", "busy");
     await saveGoodMoralRecord(payload, editId);
   });
 }
@@ -4278,7 +4438,7 @@ if (goodmoralOffenseConfirmBtn) {
     const { payload, editId } = pendingGoodmoralSubmission;
     pendingGoodmoralSubmission = null;
     closeGoodMoralOffenseModal();
-    goodmoralStatus.textContent = "Saving record...";
+    setFormStatus(goodmoralStatus, "Saving record...", "busy");
     await saveGoodMoralRecord(payload, editId);
   });
 }
@@ -4304,10 +4464,10 @@ if (idreplacementForm) {
   idreplacementForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      idreplacementStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(idreplacementStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    idreplacementStatus.textContent = "Saving record...";
+    setFormStatus(idreplacementStatus, "Saving record...", "busy");
     const formData = new FormData(idreplacementForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = idreplacementForm.dataset.editId;
@@ -4317,11 +4477,12 @@ if (idreplacementForm) {
       else await createRow(TABLES.idreplacement, payload);
 
       setFormEditState(idreplacementForm, false);
-      idreplacementStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(idreplacementStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadIdreplacementRecords();
       await loadDashboard();
     } catch (error) {
-      idreplacementStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(idreplacementStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4330,10 +4491,10 @@ if (leaveofabsenceForm) {
   leaveofabsenceForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      leaveofabsenceStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(leaveofabsenceStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    leaveofabsenceStatus.textContent = "Saving record...";
+    setFormStatus(leaveofabsenceStatus, "Saving record...", "busy");
     const formData = new FormData(leaveofabsenceForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = leaveofabsenceForm.dataset.editId;
@@ -4343,11 +4504,12 @@ if (leaveofabsenceForm) {
       else await createRow(TABLES.leaveofabsence, payload);
 
       setFormEditState(leaveofabsenceForm, false);
-      leaveofabsenceStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(leaveofabsenceStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadLeaveofabsenceRecords();
       await loadDashboard();
     } catch (error) {
-      leaveofabsenceStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(leaveofabsenceStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4496,6 +4658,49 @@ attachRowActions({
   reloadFn: loadLeaveofabsenceRecords,
 });
 
+// Give every record form a clear edit mode (label + cancel), and better
+// validation feedback, without repeating the markup in index.html.
+[
+  [recordForm, formStatus],
+  [majorForm, majorStatus],
+  [uniformForm, uniformStatus],
+  [gatepassForm, gatepassStatus],
+  [goodmoralForm, goodmoralStatus],
+  [idreplacementForm, idreplacementStatus],
+  [leaveofabsenceForm, leaveofabsenceStatus],
+].forEach(([form, statusElement]) => {
+  if (!form) return;
+  const submitButton = form.querySelector("button[type='submit']");
+  if (submitButton && !submitButton.dataset.submitLabel) {
+    submitButton.dataset.submitLabel = submitButton.textContent.trim() || "Save Record";
+  }
+  if (submitButton && !form.querySelector("[data-edit-cancel]")) {
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    submitButton.replaceWith(actions);
+    const cancelButton = document.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.className = "ghost is-hidden";
+    cancelButton.dataset.editCancel = "";
+    cancelButton.textContent = "Cancel Edit";
+    actions.append(submitButton, cancelButton);
+  }
+  form.querySelectorAll("input[name='contact_number']").forEach((input) => {
+    input.setAttribute("inputmode", "tel");
+    input.setAttribute("autocomplete", "off");
+  });
+  form.querySelectorAll(".form-grid input[type='text']").forEach((input) => {
+    if (!input.hasAttribute("autocomplete")) input.setAttribute("autocomplete", "off");
+  });
+  enhanceFormValidation(form, statusElement);
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && form.dataset.editId) {
+      setFormEditState(form, false);
+      setFormStatus(statusElement, "Edit cancelled.", "info");
+    }
+  });
+});
+
 attachCancelEdit(recordForm);
 attachCancelEdit(majorForm);
 attachCancelEdit(uniformForm);
@@ -4541,8 +4746,7 @@ attachCancelEdit(leaveofabsenceForm);
     }
 
     if (userAccount && userAccount.role === ROLE_ADMIN) {
-      alert("Admin account detected. Redirecting to Admin page...");
-      window.location.href = "admin.html";
+      window.location.replace("admin.html");
       return;
     }
 

@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
+import { toast, confirmDialog } from "./ui-feedback.js?v=1";
 
 const navBtns = document.querySelectorAll(".nav-btn");
 const tabs = document.querySelectorAll(".tab");
@@ -233,10 +234,15 @@ async function fetchArchivedRows(moduleKey) {
 
 async function restoreRow(table, id) {
   if (!canManageArchivedRecords()) {
-    alert("Read-only access: Head users cannot manage archived records.");
+    toast("Read-only access: Head users cannot manage archived records.", { type: "error" });
     return;
   }
-  if (!confirm("Restore this record to active records?")) return;
+  const confirmed = await confirmDialog({
+    title: "Restore this record?",
+    message: "It will move back to the active records for its logsheet.",
+    confirmText: "Restore",
+  });
+  if (!confirmed) return;
 
   try {
     const supabase = await getSupabase();
@@ -249,22 +255,26 @@ async function restoreRow(table, id) {
 
     if (error) throw error;
 
-    alert("Record restored successfully!");
+    toast("Record restored to active records.", { type: "success" });
     await loadArchivedRecords(getActiveArchiveTab());
   } catch (err) {
     console.error("Error restoring record:", err);
-    alert(`Failed to restore record: ${err.message}`);
+    toast(`Failed to restore record: ${err.message}`, { type: "error" });
   }
 }
 
 async function permanentlyDeleteRow(table, id) {
   if (!canManageArchivedRecords()) {
-    alert("Read-only access: Head users cannot manage archived records.");
+    toast("Read-only access: Head users cannot manage archived records.", { type: "error" });
     return;
   }
-  if (!confirm("PERMANENTLY DELETE this record?\n\nThis action CANNOT be undone!")) {
-    return;
-  }
+  const confirmed = await confirmDialog({
+    title: "Permanently delete this record?",
+    message: "This removes the record for good. It cannot be restored afterwards.",
+    confirmText: "Delete permanently",
+    danger: true,
+  });
+  if (!confirmed) return;
 
   try {
     const supabase = await getSupabase();
@@ -277,11 +287,11 @@ async function permanentlyDeleteRow(table, id) {
 
     if (error) throw error;
 
-    alert("Record permanently deleted.");
+    toast("Record permanently deleted.", { type: "success" });
     await loadArchivedRecords(getActiveArchiveTab());
   } catch (err) {
     console.error("Error deleting record:", err);
-    alert(`Failed to delete record: ${err.message}`);
+    toast(`Failed to delete record: ${err.message}`, { type: "error" });
   }
 }
 
