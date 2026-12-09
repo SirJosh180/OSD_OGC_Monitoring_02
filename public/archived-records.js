@@ -32,6 +32,12 @@ const MODULE_TABLE_MAP = {
   leaveofabsence: "leave_of_absence",
 };
 
+function escapeHtml(value) {
+  const element = document.createElement("div");
+  element.textContent = String(value ?? "");
+  return element.innerHTML;
+}
+
 function normalizeSemesterLabel(value) {
   const raw = String(value || "").trim().toLowerCase();
   if (!raw) return "";
@@ -366,11 +372,11 @@ function renderMinorRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date_of_complaint || ""}</td>
-      <td>${r.name_of_student || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.offense || ""}</td>
-      <td>${r.sanction || ""}</td>
+      <td>${escapeHtml(r.date_of_complaint)}</td>
+      <td>${escapeHtml(r.name_of_student)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.offense)}</td>
+      <td>${escapeHtml(r.sanction)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>
@@ -390,11 +396,11 @@ function renderMajorRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date_of_complaint || ""}</td>
-      <td>${r.name_of_student || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.offense || ""}</td>
-      <td>${r.sanction || ""}</td>
+      <td>${escapeHtml(r.date_of_complaint)}</td>
+      <td>${escapeHtml(r.name_of_student)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.offense)}</td>
+      <td>${escapeHtml(r.sanction)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>
@@ -414,11 +420,11 @@ function renderUniformRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date || ""}</td>
-      <td>${r.name || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.course || ""}</td>
-      <td>${r.reason || ""}</td>
+      <td>${escapeHtml(r.date)}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.course)}</td>
+      <td>${escapeHtml(r.reason)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>
@@ -438,11 +444,11 @@ function renderGatepassRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date || ""}</td>
-      <td>${r.name || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.course || ""}</td>
-      <td>${r.reason || ""}</td>
+      <td>${escapeHtml(r.date)}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.course)}</td>
+      <td>${escapeHtml(r.reason)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>
@@ -462,11 +468,11 @@ function renderGoodmoralRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date || ""}</td>
-      <td>${r.name || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.course || ""}</td>
-      <td>${r.purpose || ""}</td>
+      <td>${escapeHtml(r.date)}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.course)}</td>
+      <td>${escapeHtml(r.purpose)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>
@@ -486,11 +492,11 @@ function renderIdReplacementRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date || ""}</td>
-      <td>${r.name || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.course || ""}</td>
-      <td>${r.reason || ""}</td>
+      <td>${escapeHtml(r.date)}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.course)}</td>
+      <td>${escapeHtml(r.reason)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>
@@ -510,11 +516,11 @@ function renderLeaveOfAbsenceRows(rows, tbody) {
     .map(
       (r) => `
     <tr>
-      <td>${r.date || ""}</td>
-      <td>${r.name || ""}</td>
-      <td>${r.sr_code || ""}</td>
-      <td>${r.course || ""}</td>
-      <td>${r.semester_period_covered || ""}</td>
+      <td>${escapeHtml(r.date)}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${escapeHtml(r.sr_code)}</td>
+      <td>${escapeHtml(r.course)}</td>
+      <td>${escapeHtml(r.semester_period_covered)}</td>
       <td>
         <button class="btn-restore restore-btn" type="button">Restore</button>
         <button class="btn-delete delete-btn" type="button">Delete</button>

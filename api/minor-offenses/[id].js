@@ -1,6 +1,7 @@
 const {
   getSupabaseClient,
   getPayload,
+  pickEditableFields,
   getRequestUserContext,
   ensureRole,
   getErrorStatus,
@@ -37,7 +38,7 @@ module.exports = async (req, res) => {
         return res.status(400).json({ error: `Missing fields: ${missing.join(", ")}` });
       }
 
-      const { organization_id, ...safePayload } = payload;
+      const safePayload = pickEditableFields("minor_offenses", payload);
       const { data, error } = await supabase
         .from("minor_offenses")
         .update(safePayload)

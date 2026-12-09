@@ -445,30 +445,6 @@ async function createUser(email, password, fullName, role, organizationId) {
   }
 }
 
-async function deleteUserAccountDirect(email) {
-  const supabase = await getSupabase();
-
-  const { data: userAccount, error: lookupError } = await supabase
-    .from("user_accounts")
-    .select("role")
-    .eq("email", email)
-    .single();
-
-  if (lookupError) {
-    throw new Error(lookupError.message || "User account not found.");
-  }
-
-  if (userAccount?.role === "admin") {
-    throw new Error("The single admin account cannot be deleted.");
-  }
-
-  const { error: deleteError } = await supabase.from("user_accounts").delete().eq("email", email);
-
-  if (deleteError) {
-    throw new Error(deleteError.message || "Failed to delete user account.");
-  }
-}
-
 // Delete user
 async function deleteUser(email) {
   try {
@@ -488,22 +464,6 @@ async function deleteUser(email) {
 
     if (!response.ok) {
       const errorMessage = getResponseErrorMessage(result, 'Failed to delete user');
-      if (errorMessage.toLowerCase().includes("invalid api key")) {
-        await deleteUserAccountDirect(email);
-        usersStatus.innerHTML = `
-          <div class="alert alert-success" style="border: none; border-radius: 8px; background: linear-gradient(135deg, #10b981 0%, #059669 100%); color: white; padding: 1rem; margin: 0;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" style="margin-right: 0.5rem; vertical-align: middle;">
-              <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
-            </svg>
-            <strong>User deleted permanently!</strong> - ${escapeHtml(email)} has been removed successfully.
-          </div>
-        `;
-        await loadUsers();
-        setTimeout(() => {
-          usersStatus.innerHTML = '';
-        }, 5000);
-        return;
-      }
       throw new Error(errorMessage);
     }
 
