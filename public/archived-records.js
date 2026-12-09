@@ -1,7 +1,7 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
 import { toast, confirmDialog } from "./ui-feedback.js?v=1";
 
-const navBtns = document.querySelectorAll(".nav-btn");
+const tabButtons = document.querySelectorAll("[data-archive-tab]");
 const tabs = document.querySelectorAll(".tab");
 const academicYearInput = document.querySelector("#archive-academic-year");
 const semesterSelect = document.querySelector("#archive-semester");
@@ -87,7 +87,7 @@ function canManageArchivedRecords() {
 }
 
 function getActiveArchiveTab() {
-  return document.querySelector(".nav-btn.active")?.getAttribute("data-tab") || "minor";
+  return document.querySelector("[data-archive-tab].active")?.dataset.archiveTab || "minor";
 }
 
 function initializeAcademicPeriodHeader() {
@@ -545,25 +545,33 @@ function renderLeaveOfAbsenceRows(rows, tbody) {
   });
 }
 
-navBtns.forEach((btn) => {
-  btn.addEventListener("click", async () => {
-    const tabName = btn.getAttribute("data-tab");
-    if (!tabName) return;
+const ARCHIVE_TABS = ["minor", "major", "uniform", "gatepass", "goodmoral", "idreplacement", "leaveofabsence"];
 
-    navBtns.forEach((b) => b.classList.remove("active"));
-    tabs.forEach((t) => t.classList.remove("active"));
+function getTabFromHash() {
+  const hash = String(window.location.hash || "").replace(/^#/, "");
+  return ARCHIVE_TABS.includes(hash) ? hash : "minor";
+}
 
-    btn.classList.add("active");
-    document.getElementById(tabName)?.classList.add("active");
-
-    await loadArchivedRecords(tabName);
-
-    const sidebar = document.getElementById("sidebarNav");
-    if (sidebar && window.bootstrap && sidebar.classList.contains("show")) {
-      window.bootstrap.Offcanvas.getOrCreateInstance(sidebar).hide();
-    }
+// One logsheet at a time; the URL hash (archived-records.html#major) keeps the choice on refresh.
+async function showArchiveTab(tabName, { updateHash = true } = {}) {
+  if (!ARCHIVE_TABS.includes(tabName)) return;
+  tabButtons.forEach((button) => {
+    const isActive = button.dataset.archiveTab === tabName;
+    button.classList.toggle("active", isActive);
+    button.setAttribute("aria-selected", String(isActive));
   });
+  tabs.forEach((tab) => tab.classList.toggle("active", tab.id === tabName));
+  if (updateHash && window.location.hash !== `#${tabName}`) {
+    history.replaceState(null, "", `#${tabName}`);
+  }
+  await loadArchivedRecords(tabName);
+}
+
+tabButtons.forEach((button) => {
+  button.addEventListener("click", () => showArchiveTab(button.dataset.archiveTab));
 });
+
+window.addEventListener("hashchange", () => showArchiveTab(getTabFromHash(), { updateHash: false }));
 
 document.getElementById("logout-btn")?.addEventListener("click", async () => {
   try {
@@ -580,7 +588,7 @@ document.addEventListener("DOMContentLoaded", () => {
     .then(async (allowed) => {
       if (!allowed) return;
       initializeAcademicPeriodHeader();
-      await loadArchivedRecords("minor");
+      await showArchiveTab(getTabFromHash(), { updateHash: false });
     })
     .catch(() => {
       window.location.href = "login.html";

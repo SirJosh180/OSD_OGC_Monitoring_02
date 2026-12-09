@@ -1,10 +1,6 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
 import { toast, confirmDialog } from "./ui-feedback.js?v=1";
 
-const menuButton = document.querySelector("#case-dismissal-menu-btn");
-const drawer = document.querySelector("#case-dismissal-drawer");
-const drawerOverlay = document.querySelector("#case-dismissal-drawer-overlay");
-const drawerCloseButton = document.querySelector("#case-dismissal-drawer-close");
 const logoutButton = document.querySelector("#logout-btn");
 const academicYearInput = document.querySelector("#case-dismissal-academic-year");
 const semesterSelect = document.querySelector("#case-dismissal-semester");
@@ -103,44 +99,6 @@ function initializeAcademicPeriodHeader() {
       await loadDismissedCases();
     });
   }
-}
-
-function setDrawerOpen(isOpen) {
-  if (!drawer || !drawerOverlay || !menuButton) return;
-
-  if (!isOpen) {
-    if (drawer.contains(document.activeElement) && typeof document.activeElement.blur === "function") {
-      document.activeElement.blur();
-    }
-    drawer.setAttribute("inert", "");
-  } else {
-    drawer.removeAttribute("inert");
-  }
-
-  drawer.classList.toggle("is-open", isOpen);
-  drawer.setAttribute("aria-hidden", String(!isOpen));
-  drawerOverlay.hidden = !isOpen;
-  menuButton.setAttribute("aria-expanded", String(isOpen));
-}
-
-if (menuButton) {
-  menuButton.addEventListener("click", () => setDrawerOpen(true));
-}
-
-if (drawerCloseButton) {
-  drawerCloseButton.addEventListener("click", () => setDrawerOpen(false));
-}
-
-if (drawerOverlay) {
-  drawerOverlay.addEventListener("click", () => setDrawerOpen(false));
-}
-
-if (drawer) {
-  drawer.querySelectorAll(".nav-btn").forEach((link) => {
-    link.addEventListener("click", () => {
-      setDrawerOpen(false);
-    });
-  });
 }
 
 function escapeHtml(value) {

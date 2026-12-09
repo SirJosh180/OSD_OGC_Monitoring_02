@@ -4631,3 +4631,130 @@ tbody tr:last-child td {
 .tab {
   scroll-margin-top: 110px;
 }
+
+/* ---- Analytics date range ---- */
+.analytics-date-filter {
+  display: grid;
+  justify-items: end;
+  gap: 8px;
+}
+
+.analytics-date-presets,
+.analytics-date-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.analytics-date-inputs label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.analytics-date-inputs input[type="date"] {
+  padding: 7px 10px;
+  font-size: 13px;
+}
+
+.analytics-date-inputs .ghost {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.analytics-date-note {
+  margin: 0;
+  min-height: 1em;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.chip {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-2);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--surface-2);
+}
+
+.chip.is-active {
+  background: var(--accent-soft);
+  border-color: rgba(164, 19, 33, 0.35);
+  color: var(--accent);
+}
+
+/* ---- Archived Records logsheet tabs ---- */
+.archive-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.archive-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 8px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.archive-tab:hover {
+  background: var(--surface-2);
+}
+
+.archive-tab.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+@media (max-width: 768px) {
+  .analytics-date-filter {
+    justify-items: stretch;
+    width: 100%;
+  }
+
+  .analytics-date-inputs label {
+    flex: 1 1 140px;
+  }
+
+  .analytics-date-inputs input[type="date"] {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .archive-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+  }
+
+  .archive-tab {
+    white-space: nowrap;
+  }
+}
+
+/* Archived tables have few columns: no forced sideways scroll (it hid the Sanction column under the pinned Actions) */
+.archive-tabs ~ .tab .sheet table,
+.archive-tabs ~ section .sheet table {
+  min-width: 720px;
+}

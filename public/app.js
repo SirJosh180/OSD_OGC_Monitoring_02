@@ -486,14 +486,6 @@ function applyHeadInterfaceRestrictions() {
     archivedRecordsNavLink.remove();
   }
 
-  const archiveCenterButton = document.querySelector(".cards article:nth-child(2) .link");
-  if (archiveCenterButton) {
-    const archiveCard = archiveCenterButton.closest("article");
-    if (archiveCard) {
-      archiveCard.remove();
-    }
-  }
-
   const brandTitle = document.querySelector(".brand-title");
   if (brandTitle) {
     brandTitle.textContent = "OSD & OGC Monitoring - Head (View Only)";
@@ -943,12 +935,6 @@ function switchTab(targetId, options = {}) {
   if (persist) {
     localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, targetId);
   }
-  
-  // Show/hide back button based on active tab
-  const backBtn = document.getElementById("back-to-dashboard-btn");
-  if (backBtn) {
-    backBtn.style.display = targetId === "dashboard" ? "none" : "flex";
-  }
 }
 
 function formatDate(value) {
@@ -972,13 +958,13 @@ function isRecordCompleted(moduleKey, record) {
 
 function getAnalyticsEntries() {
   return [
-    ...minorRecords.map((record) => ({ moduleKey: "minor", label: "Minor Offense", record })),
-    ...majorRecords.map((record) => ({ moduleKey: "major", label: "Major Offense", record })),
-    ...uniformRecords.map((record) => ({ moduleKey: "uniform", label: "Non-Wearing Uniform", record })),
-    ...gatepassRecords.map((record) => ({ moduleKey: "gatepass", label: "Gatepass", record })),
-    ...goodmoralRecords.map((record) => ({ moduleKey: "goodmoral", label: "Good Moral", record })),
-    ...idreplacementRecords.map((record) => ({ moduleKey: "idreplacement", label: "ID Replacement", record })),
-    ...leaveofabsenceRecords.map((record) => ({ moduleKey: "leaveofabsence", label: "Leave of Absence", record })),
+    ...getAnalyticsRecords("minor").map((record) => ({ moduleKey: "minor", label: "Minor Offense", record })),
+    ...getAnalyticsRecords("major").map((record) => ({ moduleKey: "major", label: "Major Offense", record })),
+    ...getAnalyticsRecords("uniform").map((record) => ({ moduleKey: "uniform", label: "Non-Wearing Uniform", record })),
+    ...getAnalyticsRecords("gatepass").map((record) => ({ moduleKey: "gatepass", label: "Gatepass", record })),
+    ...getAnalyticsRecords("goodmoral").map((record) => ({ moduleKey: "goodmoral", label: "Good Moral", record })),
+    ...getAnalyticsRecords("idreplacement").map((record) => ({ moduleKey: "idreplacement", label: "ID Replacement", record })),
+    ...getAnalyticsRecords("leaveofabsence").map((record) => ({ moduleKey: "leaveofabsence", label: "Leave of Absence", record })),
   ].map((entry) => ({
     ...entry,
     date: normalizeDateValue(entry.record),
@@ -988,20 +974,7 @@ function getAnalyticsEntries() {
 
 function getAnalyticsModuleRows() {
   return ANALYTICS_MODULES.map((module) => {
-    const records =
-      module.key === "minor"
-        ? minorRecords
-        : module.key === "major"
-          ? majorRecords
-          : module.key === "uniform"
-            ? uniformRecords
-            : module.key === "gatepass"
-              ? gatepassRecords
-              : module.key === "goodmoral"
-                ? goodmoralRecords
-                : module.key === "idreplacement"
-                  ? idreplacementRecords
-                  : leaveofabsenceRecords;
+    const records = getAnalyticsRecords(module.key);
     const completed = records.filter((record) => isRecordCompleted(module.key, record)).length;
 
     return {
@@ -1021,6 +994,104 @@ function getModuleRecords(moduleKey) {
   if (moduleKey === "goodmoral") return goodmoralRecords;
   if (moduleKey === "idreplacement") return idreplacementRecords;
   return leaveofabsenceRecords;
+}
+
+// ---- Analytics date range (applies to the Analytics tab only) ----
+let analyticsDateRange = { from: "", to: "" };
+
+function hasAnalyticsDateFilter() {
+  return Boolean(analyticsDateRange.from || analyticsDateRange.to);
+}
+
+function isInAnalyticsRange(moduleKey, record) {
+  if (!hasAnalyticsDateFilter()) return true;
+  const value = String(getRecordDateValue(moduleKey, record) || "").slice(0, 10);
+  if (!value) return false;
+  if (analyticsDateRange.from && value < analyticsDateRange.from) return false;
+  if (analyticsDateRange.to && value > analyticsDateRange.to) return false;
+  return true;
+}
+
+function getAnalyticsRecords(moduleKey) {
+  const records = getModuleRecords(moduleKey);
+  return hasAnalyticsDateFilter() ? records.filter((record) => isInAnalyticsRange(moduleKey, record)) : records;
+}
+
+function toIsoDate(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function describeAnalyticsRange() {
+  const { from, to } = analyticsDateRange;
+  if (from && to) return `${formatDate(from)} to ${formatDate(to)}`;
+  if (from) return `from ${formatDate(from)}`;
+  if (to) return `up to ${formatDate(to)}`;
+  return "";
+}
+
+function syncAnalyticsDateControls(activePreset = null) {
+  const fromInput = document.querySelector("#analytics-date-from");
+  const toInput = document.querySelector("#analytics-date-to");
+  const clearButton = document.querySelector("#analytics-date-clear");
+  const note = document.querySelector("#analytics-date-note");
+  const period = getAcademicPeriodRange();
+  [fromInput, toInput].forEach((input) => {
+    if (!input) return;
+    input.min = period?.startDate || "";
+    input.max = period?.endDate || "";
+  });
+  if (fromInput) fromInput.value = analyticsDateRange.from;
+  if (toInput) toInput.value = analyticsDateRange.to;
+  if (clearButton) clearButton.hidden = !hasAnalyticsDateFilter();
+  if (note) {
+    note.textContent = hasAnalyticsDateFilter() ? `Showing records dated ${describeAnalyticsRange()}.` : "";
+  }
+  const preset = activePreset ?? (hasAnalyticsDateFilter() ? "" : "all");
+  document.querySelectorAll("[data-analytics-range]").forEach((button) => {
+    const isActive = button.dataset.analyticsRange === preset;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  });
+}
+
+function setAnalyticsDateRange(from, to, activePreset = null) {
+  let start = String(from || "");
+  let end = String(to || "");
+  if (start && end && start > end) [start, end] = [end, start];
+  analyticsDateRange = { from: start, to: end };
+  syncAnalyticsDateControls(activePreset);
+  renderAnalyticsModule();
+}
+
+function initializeAnalyticsDateFilter() {
+  const fromInput = document.querySelector("#analytics-date-from");
+  const toInput = document.querySelector("#analytics-date-to");
+  const clearButton = document.querySelector("#analytics-date-clear");
+  if (!fromInput || !toInput) return;
+
+  const onChange = () => setAnalyticsDateRange(fromInput.value, toInput.value);
+  fromInput.addEventListener("change", onChange);
+  toInput.addEventListener("change", onChange);
+  clearButton?.addEventListener("click", () => setAnalyticsDateRange("", "", "all"));
+
+  document.querySelectorAll("[data-analytics-range]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const preset = button.dataset.analyticsRange;
+      if (preset === "all") {
+        setAnalyticsDateRange("", "", "all");
+        return;
+      }
+      // Count back from today, or from the end of the semester if it is already over.
+      const period = getAcademicPeriodRange();
+      const today = toIsoDate(new Date());
+      const end = period?.endDate && period.endDate < today ? period.endDate : today;
+      const endDate = toSafeDate(`${end}T00:00:00`);
+      const startDate = new Date(endDate);
+      startDate.setDate(startDate.getDate() - (Number(preset) - 1));
+      setAnalyticsDateRange(toIsoDate(startDate), end, preset);
+    });
+  });
+  syncAnalyticsDateControls("all");
 }
 
 function getModuleTrendStats(records, moduleKey) {
@@ -1085,8 +1156,8 @@ function getMonthKey(value) {
 function getMonthlyTrendBuckets(period) {
   if (!period?.year || !period?.semester) return [];
   const keys = new Set();
-  const start = toSafeDate(`${period.startDate}T00:00:00`);
-  const end = toSafeDate(`${period.endDate}T00:00:00`);
+  const start = toSafeDate(`${analyticsDateRange.from || period.startDate}T00:00:00`);
+  const end = toSafeDate(`${analyticsDateRange.to || period.endDate}T00:00:00`);
   if (start && end) {
     const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
     while (cursor <= end) {
@@ -1095,7 +1166,7 @@ function getMonthlyTrendBuckets(period) {
     }
   }
   ANALYTICS_MODULES.forEach((module) => {
-    getModuleRecords(module.key).forEach((record) => {
+    getAnalyticsRecords(module.key).forEach((record) => {
       const key = getMonthKey(getRecordDateValue(module.key, record));
       if (key) keys.add(key);
     });
@@ -1184,7 +1255,7 @@ function buildModuleTrendSeries(period = getAcademicPeriodRange()) {
 
   for (const bucket of buckets) {
     series.forEach((moduleSeries) => {
-      const records = getModuleRecords(moduleSeries.key);
+      const records = getAnalyticsRecords(moduleSeries.key);
       const count = records.filter((record) => {
         const rawDate = moduleSeries.key === "minor" || moduleSeries.key === "major" ? record.date_of_complaint : record.date;
         const recordDate = toSafeDate(rawDate || record.created_at);
@@ -1202,7 +1273,7 @@ function buildModuleTrendSeries(period = getAcademicPeriodRange()) {
 
 function getOffenseCounts() {
   const counts = new Map();
-  [...minorRecords, ...majorRecords].forEach((record) => {
+  [...getAnalyticsRecords("minor"), ...getAnalyticsRecords("major")].forEach((record) => {
     const name = String(record.offense || "").trim();
     if (!name) return;
     const key = name.toLowerCase();
@@ -1237,7 +1308,7 @@ function buildLocalAnalyticsSummary() {
   const changePercent = clampPercent(
     previousCount ? Math.round(((recentCount - previousCount) / previousCount) * 100) : recentCount ? 100 : 0
   );
-  const goodMoralFlags = goodmoralRecords.filter((record) => record.has_minor_offense).length;
+  const goodMoralFlags = getAnalyticsRecords("goodmoral").filter((record) => record.has_minor_offense).length;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -1273,7 +1344,7 @@ function buildLocalCampusBreakdown() {
   const grouped = new Map();
 
   ANALYTICS_MODULES.forEach((module) => {
-    const moduleRecords = getModuleRecords(module.key);
+    const moduleRecords = getAnalyticsRecords(module.key);
     moduleRecords.forEach((record) => {
       const orgId = Number(record?.organization_id || 0);
       if (!orgId) return;
@@ -1314,7 +1385,7 @@ function buildLocalOffenseMapByOrganization() {
   const offenseMapByOrg = new Map();
 
   TOP_OFFENSE_MODULES.forEach((moduleKey) => {
-    getModuleRecords(moduleKey).forEach((record) => {
+    getAnalyticsRecords(moduleKey).forEach((record) => {
       const orgId = Number(record?.organization_id || 0);
       if (!orgId) return;
       // Use the actual offense written on minor/major records; uniform
@@ -1557,7 +1628,7 @@ function shouldPreferLocalAnalytics(remoteSummary, localSummary) {
 function getDailyCounts() {
   const counts = new Map();
   ANALYTICS_MODULES.forEach((module) => {
-    getModuleRecords(module.key).forEach((record) => {
+    getAnalyticsRecords(module.key).forEach((record) => {
       const date = toSafeDate(getRecordDateValue(module.key, record));
       if (!date) return;
       const key = date.toISOString().slice(0, 10);
@@ -1589,8 +1660,8 @@ function getCategoryRecords(categoryKey, limit = 10) {
   if (String(categoryKey || "").startsWith("offense:")) {
     const offenseKey = categoryKey.slice("offense:".length);
     return [
-      ...minorRecords.map((record) => ({ record, module: "Minor Offense" })),
-      ...majorRecords.map((record) => ({ record, module: "Major Offense" })),
+      ...getAnalyticsRecords("minor").map((record) => ({ record, module: "Minor Offense" })),
+      ...getAnalyticsRecords("major").map((record) => ({ record, module: "Major Offense" })),
     ]
       .filter(({ record }) => String(record.offense || "").trim().toLowerCase() === offenseKey)
       .map(({ record, module }) => ({
@@ -1609,7 +1680,7 @@ function getCategoryRecords(categoryKey, limit = 10) {
   const module = ANALYTICS_MODULES.find((item) => item.key === categoryKey);
   if (!module) return [];
 
-  return getModuleRecords(module.key)
+  return getAnalyticsRecords(module.key)
     .map((record) => {
       const detail =
         module.key === "minor" || module.key === "major"
@@ -1986,7 +2057,7 @@ function renderAnalyticsBarList(container, rows) {
     <div class="analytics-module-stack">
       ${sortedRows
         .map((row, index) => {
-          const stats = getModuleTrendStats(getModuleRecords(row.key), row.key);
+          const stats = getModuleTrendStats(getAnalyticsRecords(row.key), row.key);
           const changeBadge = formatModuleChangeBadge(stats);
           const moduleColor = getModuleColor(row.key);
           const moduleSoftColor = hexToRgba(moduleColor, 0.12);
@@ -2027,7 +2098,7 @@ function renderAnalyticsTrendChart(container, labels, seriesRows) {
   );
 
   if (!labels.length || !activeSeries.length) {
-    container.innerHTML = '<div class="analytics-chart-empty">No activity recorded for Jan-Dec in the selected semester and academic year.</div>';
+    container.innerHTML = '<div class="analytics-chart-empty">No records in the selected dates.</div>';
     return;
   }
 
@@ -2329,9 +2400,14 @@ function renderAnalyticsCampusChart(container, campusData) {
 function renderAnalyticsModule(summary = null) {
   const remoteSummary = summary || getAnalyticsSummary();
   const localSummary = buildLocalAnalyticsSummary();
-  const analytics = shouldPreferLocalAnalytics(remoteSummary, localSummary) ? localSummary : remoteSummary;
+  const analytics =
+    hasAnalyticsDateFilter() || shouldPreferLocalAnalytics(remoteSummary, localSummary) ? localSummary : remoteSummary;
   const activePeriod = getAcademicPeriodRange();
-  const trendTitle = activePeriod ? `${activePeriod.semester} AY ${activePeriod.year}` : "Selected Academic Period";
+  const trendTitle = hasAnalyticsDateFilter()
+    ? describeAnalyticsRange()
+    : activePeriod
+      ? `${activePeriod.semester} AY ${activePeriod.year}`
+      : "Selected Academic Period";
   const totalRecords = analytics.totals.totalRecords;
   const completedRecords = analytics.totals.completedRecords;
   const pendingRecords = analytics.totals.pendingRecords;
@@ -2361,7 +2437,7 @@ function renderAnalyticsModule(summary = null) {
   }
   if (analyticsTopOffenseCount) {
     analyticsTopOffenseCount.textContent = topOffense
-      ? `${topOffense.count} case${topOffense.count === 1 ? "" : "s"} this period`
+      ? `${topOffense.count} case${topOffense.count === 1 ? "" : "s"} ${hasAnalyticsDateFilter() ? "in this range" : "this period"}`
       : "No records yet";
   }
   if (analyticsBusiestDay) {
@@ -4267,6 +4343,8 @@ async function loadLeaveofabsenceRecords() {
 }
 
 async function reloadAllDataForCurrentScope() {
+  analyticsDateRange = { from: "", to: "" };
+  syncAnalyticsDateControls("all");
   setAcademicPeriodLoading(true);
   try {
     showTablesLoading();
@@ -4370,14 +4448,6 @@ document.addEventListener("click", (event) => {
   window.scrollTo({ top: 0, behavior: "smooth" });
 });
 
-// Back to Dashboard button
-const backToDashboardBtn = document.getElementById("back-to-dashboard-btn");
-if (backToDashboardBtn) {
-  backToDashboardBtn.addEventListener("click", () => {
-    switchTab("dashboard");
-  });
-}
-
 heroButtons.forEach((button) => {
   button.addEventListener("click", () => {
     switchTab(button.dataset.tab);
@@ -4390,28 +4460,6 @@ heroButtons.forEach((button) => {
     }
   });
 });
-
-const programButton = document.querySelector(".cards article:nth-child(1) .link");
-const archiveButton = document.querySelector(".cards article:nth-child(2) .link");
-const reportButton = document.querySelector(".cards article:nth-child(3) .link");
-
-if (programButton) {
-  programButton.addEventListener("click", () => {
-    window.location.href = "programs.html";
-  });
-}
-
-if (archiveButton) {
-  archiveButton.addEventListener("click", () => {
-    window.location.href = "archive.html";
-  });
-}
-
-if (reportButton) {
-  reportButton.addEventListener("click", () => {
-    switchTab("analytics");
-  });
-}
 
 switchTab(getPreferredTab(), { persist: false });
 // Back/forward and links like index.html#minor switch tabs without a reload.
@@ -4431,6 +4479,7 @@ if (window.location.hash) {
 }
 initializeInsightModal();
 initializeSanctionPicker();
+initializeAnalyticsDateFilter();
 
 
 if (recordForm) {
