@@ -11,9 +11,10 @@
       crossorigin="anonymous"
     />
     <link rel="icon" type="image/png" href="assets/logo.png" />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="ambient">
       <div class="orb orb-1"></div>
       <div class="orb orb-2"></div>
@@ -25,9 +26,9 @@
         <button
           class="menu-icon-btn"
           type="button"
-          id="case-dismissal-menu-btn"
-          aria-controls="case-dismissal-drawer"
-          aria-expanded="false"
+          data-bs-toggle="offcanvas"
+          data-bs-target="#sidebarNav"
+          aria-controls="sidebarNav"
           aria-label="Open Menu"
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -42,7 +43,6 @@
           </div>
           <div>
             <p class="brand-title">OSD & OGC Monitoring - Coordinator</p>
-            <p class="brand-subtitle">Centralized discipline records, status tracking, and reporting</p>
           </div>
         </div>
       </div>
@@ -62,17 +62,42 @@
         </div>
         <div class="academic-period-display" id="case-dismissal-period-display"></div>
       </div>
-
-      <a href="index.html" class="back-btn" aria-label="Back to Dashboard">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="19" y1="12" x2="5" y2="12"></line>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        Back
-      </a>
     </header>
 
-    <main class="container-fluid container-xl">
+    <div class="offcanvas-xl offcanvas-start sidebar-modal app-sidebar" tabindex="-1" id="sidebarNav" aria-labelledby="sidebarNavLabel">
+      <div class="offcanvas-header">
+        <h5 class="offcanvas-title" id="sidebarNavLabel">Navigation</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+      </div>
+      <div class="offcanvas-body">
+        <a class="sidebar-brand" href="index.html#dashboard">
+          <img src="assets/logo.png" alt="" />
+          <span>
+            <strong>OSD &amp; OGC</strong>
+            <small>Monitoring System</small>
+          </span>
+        </a>
+        <nav class="nav nav-sidebar" aria-label="Main">
+          <p class="nav-section">Overview</p>
+          <a href="index.html#dashboard" class="nav-btn">Dashboard</a>
+          <a href="index.html#analytics" class="nav-btn">Analytics</a>
+          <p class="nav-section">Logsheets</p>
+          <a href="index.html#minor" class="nav-btn">Minor Offense</a>
+          <a href="index.html#major" class="nav-btn">Major Offense</a>
+          <a href="index.html#uniform" class="nav-btn">Non-Wearing Uniform</a>
+          <a href="index.html#gatepass" class="nav-btn">Gatepass</a>
+          <a href="index.html#goodmoral" class="nav-btn">Good Moral</a>
+          <a href="index.html#idreplacement" class="nav-btn">ID Replacement</a>
+          <a href="index.html#leaveofabsence" class="nav-btn">Leave of Absence</a>
+          <p class="nav-section">Records</p>
+          <a href="archived-records.html" class="nav-btn">Archived Records</a>
+          <a href="case-dismissal.html" class="nav-btn active" aria-current="page">Case Dismissal</a>
+          <button type="button" class="nav-btn nav-btn-logout" id="logout-btn">Logout</button>
+        </nav>
+      </div>
+    </div>
+
+    <main id="main-content" tabindex="-1" class="container-fluid container-xl">
       <section class="head-scope-bar" id="case-dismissal-org-filter-group" style="display: none;">
         <div class="scope-filter-card">
           <label for="case-dismissal-org-filter">Monitoring Scope</label>
@@ -82,14 +107,17 @@
         </div>
       </section>
 
-      <section class="sheet">
-        <div class="log-title">
-          <h2>LOGSHEET</h2>
-          <h3>CASE DISMISSAL</h3>
+      <div class="page-header">
+        <div>
+          <h1>Case Dismissal</h1>
+          <p class="lead">Major offense cases moved out of the active log. Coordinators can restore them.</p>
         </div>
+      </div>
+
+      <section class="sheet">
 
         <div class="filter-bar" data-filter-scope="case-dismissal">
-          <input type="search" placeholder="Search name, SR code, offense, complainant..." data-filter="query" />
+          <input type="search" placeholder="Search name, SR code, offense, complainant..." aria-label="Search name, SR code, offense, complainant..." data-filter="query" />
           <label>
             From
             <input type="date" data-filter="from" />
@@ -134,29 +162,14 @@
       </section>
     </main>
 
-    <div class="case-dismissal-drawer-overlay" id="case-dismissal-drawer-overlay" hidden></div>
-    <aside class="case-dismissal-drawer" id="case-dismissal-drawer" aria-hidden="true">
-      <div class="case-dismissal-drawer-header">
-        <h5 id="sidebarNavLabel">Navigation</h5>
-        <button type="button" class="btn-close" id="case-dismissal-drawer-close" aria-label="Close"></button>
-      </div>
-      <nav class="nav nav-sidebar">
-        <a href="index.html" class="nav-btn">Dashboard</a>
-        <a href="index.html#analytics" class="nav-btn">Analytics</a>
-        <a href="index.html#minor" class="nav-btn">Minor Offense</a>
-        <a href="index.html#major" class="nav-btn">Major Offense</a>
-        <a href="index.html#uniform" class="nav-btn">Non-Wearing Uniform</a>
-        <a href="index.html#gatepass" class="nav-btn">Gatepass</a>
-        <a href="index.html#goodmoral" class="nav-btn">Good Moral</a>
-        <a href="index.html#idreplacement" class="nav-btn">ID Replacement</a>
-        <a href="index.html#leaveofabsence" class="nav-btn">Leave of Absence</a>
-        <a href="case-dismissal.html" class="nav-btn active">Case Dismissal</a>
-        <button class="nav-btn" id="logout-btn" type="button">Logout</button>
-      </nav>
-    </aside>
 
-    <script src="runtime-config.js?v=5"></script>
+    <script src="runtime-config.js?v=6"></script>
     <script type="module" src="auth-guard.js?v=5"></script>
-    <script type="module" src="case-dismissal.js?v=6"></script>
+    <script type="module" src="case-dismissal.js?v=8"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+      integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"
+      crossorigin="anonymous"
+    ></script>
   </body>
 </html>

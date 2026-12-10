@@ -10,7 +10,7 @@
       integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
     <div class="ambient">
@@ -35,21 +35,23 @@
         <form class="auth-form" id="login-form">
           <label>
             Email
-            <input type="email" name="email" placeholder="name@batsu.edu.ph" required />
+            <input type="email" name="email" placeholder="name@batsu.edu.ph" autocomplete="username" autofocus required />
           </label>
-          <label>
-            Password
-            <input type="password" name="password" placeholder="••••••••" required />
-          </label>
-          <button class="primary" type="submit">Login</button>
+          <div class="auth-field">
+            <label for="login-password">Password</label>
+            <div class="password-field">
+              <input type="password" id="login-password" name="password" placeholder="••••••••" autocomplete="current-password" required />
+              <button type="button" class="password-toggle" id="toggle-password" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+          </div>
+          <button class="primary" type="submit">Sign in</button>
+          <p class="form-status" id="login-status" aria-live="polite"></p>
         </form>
-
-        <p class="form-status" id="login-status" aria-live="polite"></p>
       </div>
     </main>
 
-    <script src="runtime-config.js?v=5"></script>
-    <script type="module" src="login.js?v=5"></script>
+    <script src="runtime-config.js?v=6"></script>
+    <script type="module" src="login.js?v=6"></script>
     <script
       src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
       integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"

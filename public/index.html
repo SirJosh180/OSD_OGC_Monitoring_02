@@ -10,9 +10,10 @@
       integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="global-loading-overlay" id="global-loading-overlay" hidden aria-live="polite" aria-busy="true">
       <div class="global-loading-card">
         <span class="global-loading-spinner" aria-hidden="true"></span>
@@ -48,7 +49,6 @@
           </div>
           <div>
             <p class="brand-title">OSD & OGC Monitoring - Coordinator</p>
-            <p class="brand-subtitle">Centralized discipline records, status tracking, and reporting</p>
           </div>
         </div>
       </div>
@@ -73,40 +73,43 @@
           Loading records...
         </div>
       </div>
-      <button class="back-btn" id="back-to-dashboard-btn" style="display: none;" aria-label="Back to Dashboard">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="19" y1="12" x2="5" y2="12"></line>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        Back
-      </button>
     </header>
 
-    <div class="offcanvas offcanvas-start sidebar-modal" tabindex="-1" id="sidebarNav" aria-labelledby="sidebarNavLabel">
+    <div class="offcanvas-xl offcanvas-start sidebar-modal app-sidebar" tabindex="-1" id="sidebarNav" aria-labelledby="sidebarNavLabel">
       <div class="offcanvas-header">
         <h5 class="offcanvas-title" id="sidebarNavLabel">Navigation</h5>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body">
-        <nav class="nav nav-sidebar">
-          <button class="nav-btn active" data-tab="dashboard">Dashboard</button>
-          <button class="nav-btn" data-tab="analytics">Analytics</button>
-          <button class="nav-btn" data-tab="minor">Minor Offense</button>
-          <button class="nav-btn" data-tab="major">Major Offense</button>
-          <button class="nav-btn" data-tab="uniform">Non-Wearing Uniform</button>
-          <button class="nav-btn" data-tab="gatepass">Gatepass</button>
-          <button class="nav-btn" data-tab="goodmoral">Good Moral</button>
-          <button class="nav-btn" data-tab="idreplacement">ID Replacement</button>
-          <button class="nav-btn" data-tab="leaveofabsence">Leave of Absence</button>
+        <a class="sidebar-brand" href="index.html#dashboard">
+          <img src="assets/logo.png" alt="" />
+          <span>
+            <strong>OSD &amp; OGC</strong>
+            <small>Monitoring System</small>
+          </span>
+        </a>
+        <nav class="nav nav-sidebar" aria-label="Main">
+          <p class="nav-section">Overview</p>
+          <button type="button" class="nav-btn active" data-tab="dashboard">Dashboard</button>
+          <button type="button" class="nav-btn" data-tab="analytics">Analytics</button>
+          <p class="nav-section">Logsheets</p>
+          <button type="button" class="nav-btn" data-tab="minor">Minor Offense</button>
+          <button type="button" class="nav-btn" data-tab="major">Major Offense</button>
+          <button type="button" class="nav-btn" data-tab="uniform">Non-Wearing Uniform</button>
+          <button type="button" class="nav-btn" data-tab="gatepass">Gatepass</button>
+          <button type="button" class="nav-btn" data-tab="goodmoral">Good Moral</button>
+          <button type="button" class="nav-btn" data-tab="idreplacement">ID Replacement</button>
+          <button type="button" class="nav-btn" data-tab="leaveofabsence">Leave of Absence</button>
+          <p class="nav-section">Records</p>
           <a href="archived-records.html" class="nav-btn">Archived Records</a>
           <a href="case-dismissal.html" class="nav-btn">Case Dismissal</a>
           <a href="admin.html" class="nav-btn" id="admin-link" style="display: none;">Admin Panel</a>
-          <button class="nav-btn" id="logout-btn">Logout</button>
+          <button type="button" class="nav-btn nav-btn-logout" id="logout-btn">Logout</button>
         </nav>
       </div>
     </div>
 
-    <main class="container-fluid container-xl">
+    <main id="main-content" tabindex="-1" class="container-fluid container-xl">
       <section class="head-scope-bar" id="head-org-filter-group" style="display: none;">
         <div class="scope-filter-card">
           <label for="head-organization-filter">Monitoring Scope</label>
@@ -117,90 +120,75 @@
       </section>
 
       <section id="dashboard" class="tab active">
-        <div class="hero">
+        <div class="page-header">
           <div>
-            <p class="eyebrow">Office of Student Discipline</p>
             <h1>Dashboard</h1>
-            <p class="lead">
-              Real-time summary of discipline records, compliance requests, and good moral verification across all
-              OSD & OGC logsheets.
-            </p>
-            <div class="hero-actions">
-              <button class="primary" data-tab="minor">Open Minor Offense Log</button>
-              <button class="ghost" data-tab="goodmoral">Open Good Moral Log</button>
-            </div>
-          </div>
-          <div class="hero-card">
-            <h3>Today at a Glance</h3>
-            <div class="stat-grid">
-              <div class="stat">
-                <span>Active Cases</span>
-                <strong data-stat="active">--</strong>
-              </div>
-              <div class="stat">
-                <span>Pending Sanctions</span>
-                <strong data-stat="pending">--</strong>
-              </div>
-               <div class="stat">
-                 <span>Resolved Cases</span>
-                 <strong data-stat="resolvecases">--</strong>
-               </div>
-              <div class="stat">
-                <span>Follow-ups Due</span>
-                <strong data-stat="followups">--</strong>
-              </div>
-            </div>
+            <p class="lead">Summary of discipline cases and student requests for <span data-period-label>the selected period</span>.</p>
           </div>
         </div>
 
-        <section class="dashboard-cards">
-          <article class="dashboard-card">
-            <h3>Records by Tab</h3>
-            <div class="dashboard-kpis">
-              <div>
-                <span>Minor Offense</span>
-                <strong data-kpi="minor">0</strong>
-              </div>
-              <div>
-                <span>Major Offense</span>
-                <strong data-kpi="major">0</strong>
-              </div>
-              <div>
-                <span>Non-Wearing Uniform</span>
-                <strong data-kpi="uniform">0</strong>
-              </div>
-              <div>
-                <span>Gatepass</span>
-                <strong data-kpi="gatepass">0</strong>
-              </div>
-              <div>
-                <span>Good Moral</span>
-                <strong data-kpi="goodmoral">0</strong>
-              </div>
-            </div>
+        <section class="kpi-grid" aria-label="Key figures">
+          <article class="kpi-card">
+            <span class="kpi-label">Offense cases</span>
+            <strong class="kpi-value" data-stat="active">--</strong>
+            <span class="kpi-sub">Minor and major offenses</span>
           </article>
-          <article class="dashboard-card">
-            <h3>Good Moral Validation</h3>
-            <div class="dashboard-kpis single">
-              <div>
-                <span>With Minor Offense Tag</span>
-                <strong data-kpi="goodmoral-flagged">0</strong>
-              </div>
-            </div>
+          <article class="kpi-card kpi-card-warn">
+            <span class="kpi-label">Pending sanction</span>
+            <strong class="kpi-value" data-stat="pending">--</strong>
+            <span class="kpi-sub">No sanction or sanction date yet</span>
+          </article>
+          <article class="kpi-card kpi-card-ok">
+            <span class="kpi-label">Sanctioned</span>
+            <strong class="kpi-value" data-stat="resolvecases">--</strong>
+            <span class="kpi-sub" data-stat="resolved-rate">--</span>
+          </article>
+          <article class="kpi-card">
+            <span class="kpi-label">Requests and logs</span>
+            <strong class="kpi-value" data-stat="requests">--</strong>
+            <span class="kpi-sub">Gatepass, good moral, ID, leave, uniform</span>
           </article>
         </section>
 
-        <section class="dashboard-card dashboard-table">
-          <h3>Recent Entries</h3>
+        <section class="dashboard-layout">
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Records by logsheet</h3>
+                <p class="panel-sub">Select a logsheet to open it.</p>
+              </div>
+              <span class="panel-meta" data-stat="total-records">--</span>
+            </div>
+            <div class="module-list" id="dashboard-module-list"></div>
+          </article>
+
+          <article class="panel">
+            <div class="panel-head">
+              <div>
+                <h3>Needs attention</h3>
+                <p class="panel-sub">Offense cases still waiting for a sanction, oldest first.</p>
+              </div>
+            </div>
+            <div class="attention-list" id="dashboard-attention-list"></div>
+          </article>
+        </section>
+
+        <section class="panel dashboard-table">
+          <div class="panel-head">
+            <div>
+              <h3>Recent entries</h3>
+              <p class="panel-sub">The 10 latest records across every logsheet.</p>
+            </div>
+          </div>
           <div class="table-wrap table-responsive">
-            <table>
+            <table class="data-table">
               <thead>
                 <tr>
-                  <th>Date</th>
-                  <th>Logsheet</th>
-                  <th>Name</th>
-                  <th>SR Code</th>
-                  <th>Details</th>
+                  <th scope="col">Date</th>
+                  <th scope="col">Logsheet</th>
+                  <th scope="col">Name</th>
+                  <th scope="col">SR Code</th>
+                  <th scope="col">Details</th>
                 </tr>
               </thead>
               <tbody id="dashboard-activity-body"></tbody>
@@ -208,28 +196,60 @@
           </div>
         </section>
 
-        <section class="cards"></section>
       </section>
 
       <section id="analytics" class="tab">
         <div class="analytics-shell">
-          <div class="analytics-banner">
-            <div class="analytics-banner-copy">
-              <p class="eyebrow">Analytics Module</p>
+          <div class="page-header">
+            <div>
+              <p class="eyebrow">Analytics</p>
               <h1>Monitoring Insights</h1>
-              <p class="lead">
-                Review record volume, workflow health, and activity trends across every logsheet in one place.
-              </p>
+              <p class="lead">Record volume, case progress and activity trends for <span data-period-label>the selected period</span>.</p>
             </div>
-            <div class="analytics-banner-ornament" aria-hidden="true"></div>
+            <div class="analytics-date-filter" role="group" aria-label="Filter analytics by date">
+              <div class="analytics-date-presets">
+                <button type="button" class="chip is-active" data-analytics-range="all">Whole period</button>
+                <button type="button" class="chip" data-analytics-range="30">Last 30 days</button>
+                <button type="button" class="chip" data-analytics-range="7">Last 7 days</button>
+              </div>
+              <div class="analytics-date-inputs">
+                <label>From <input type="date" id="analytics-date-from" /></label>
+                <label>To <input type="date" id="analytics-date-to" /></label>
+                <button type="button" class="ghost" id="analytics-date-clear" hidden>Clear</button>
+              </div>
+              <p class="analytics-date-note" id="analytics-date-note" aria-live="polite"></p>
+            </div>
           </div>
+
+          <section class="kpi-grid" aria-label="Analytics summary">
+            <article class="kpi-card">
+              <span class="kpi-label">Total records</span>
+              <strong class="kpi-value" id="analytics-total-records">--</strong>
+              <span class="kpi-sub">All logsheets</span>
+            </article>
+            <article class="kpi-card kpi-card-ok">
+              <span class="kpi-label">Completion rate</span>
+              <strong class="kpi-value" id="analytics-resolution-rate">--</strong>
+              <span class="kpi-sub">Sanctioned cases and closed logs</span>
+            </article>
+            <article class="kpi-card kpi-card-warn">
+              <span class="kpi-label">Pending</span>
+              <strong class="kpi-value" id="analytics-pending-actions">--</strong>
+              <span class="kpi-sub">Records still open</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Good moral flags</span>
+              <strong class="kpi-value" id="analytics-goodmoral-flags">--</strong>
+              <span class="kpi-sub">Requests with an offense on record</span>
+            </article>
+          </section>
 
           <section class="analytics-grid">
             <article class="analytics-card analytics-card-wide analytics-card-highlight">
               <div class="analytics-card-head">
                 <div>
-                  <p class="analytics-kicker">Module Snapshot</p>
-                  <h3>Compact Performance View</h3>
+                  <p class="analytics-kicker">By logsheet</p>
+                  <h3>Records and progress per logsheet</h3>
                 </div>
                 <span class="analytics-pill" id="analytics-module-pill">Top module: --</span>
               </div>
@@ -240,7 +260,7 @@
               <div class="analytics-card-head">
                 <div>
                   <p class="analytics-kicker">Trend</p>
-                  <h3>Selected Period Activity</h3>
+                  <h3>Records per month</h3>
                 </div>
                 <span class="analytics-pill" id="analytics-trend-pill">Selected Academic Period</span>
               </div>
@@ -322,12 +342,12 @@
       <section id="minor" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>MINOR OFFENSES</h3>
+            <h2>Logsheet</h2>
+            <h3>Minor Offenses</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="minor">
-            <input type="search" placeholder="Search name, SR code, offense, complainant..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, offense, complainant..." aria-label="Search name, SR code, offense, complainant..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -342,7 +362,7 @@
 
           <div class="sheet-actions">
             <button class="primary" id="export-pdf">Print PDF</button>
-            <button class="ghost" type="button" data-archive="minor-offenses" style="margin-left: 10px;">Archive CSV</button>
+            <button class="ghost" type="button" data-archive="minor-offenses">Archive CSV</button>
           </div>
 
           <form id="record-form" class="record-form">
@@ -430,12 +450,12 @@
       <section id="major" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>MAJOR OFFENSES</h3>
+            <h2>Logsheet</h2>
+            <h3>Major Offenses</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="major">
-            <input type="search" placeholder="Search name, SR code, offense, complainant..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, offense, complainant..." aria-label="Search name, SR code, offense, complainant..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -553,12 +573,12 @@
       <section id="uniform" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>REQUEST FOR NON-WEARING OF UNIFORM</h3>
+            <h2>Logsheet</h2>
+            <h3>Request for Non-Wearing of Uniform</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="uniform">
-            <input type="search" placeholder="Search name, SR code, course, reason..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, course, reason..." aria-label="Search name, SR code, course, reason..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -573,7 +593,7 @@
 
           <div class="sheet-actions">
             <button class="primary" id="export-uniform-pdf">Print PDF</button>
-            <button class="ghost" type="button" data-archive="non-wearing-uniform" style="margin-left: 10px;">Archive CSV</button>
+            <button class="ghost" type="button" data-archive="non-wearing-uniform">Archive CSV</button>
           </div>
 
           <form id="uniform-form" class="record-form">
@@ -652,12 +672,12 @@
       <section id="gatepass" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>REQUEST FOR GATEPASS</h3>
+            <h2>Logsheet</h2>
+            <h3>Request for Gatepass</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="gatepass">
-            <input type="search" placeholder="Search name, SR code, course, reason..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, course, reason..." aria-label="Search name, SR code, course, reason..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -672,7 +692,7 @@
 
           <div class="sheet-actions">
             <button class="primary" id="export-gatepass-pdf">Print PDF</button>
-            <button class="ghost" type="button" data-archive="gatepass" style="margin-left: 10px;">Archive CSV</button>
+            <button class="ghost" type="button" data-archive="gatepass">Archive CSV</button>
           </div>
 
           <form id="gatepass-form" class="record-form">
@@ -751,12 +771,12 @@
       <section id="goodmoral" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>VERIFICATION OF RECORDS ON OFFENSES FOR THE REQUEST ON GOOD MORAL CERTIFICATE</h3>
+            <h2>Logsheet</h2>
+            <h3>Verification of Records on Offenses for the Request on Good Moral Certificate</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="goodmoral">
-            <input type="search" placeholder="Search name, SR code, course, purpose..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, course, purpose..." aria-label="Search name, SR code, course, purpose..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -771,7 +791,7 @@
 
           <div class="sheet-actions">
             <button class="primary" id="export-goodmoral-pdf">Print PDF</button>
-            <button class="ghost" type="button" data-archive="good-moral" style="margin-left: 10px;">Archive CSV</button>
+            <button class="ghost" type="button" data-archive="good-moral">Archive CSV</button>
           </div>
 
           <form id="goodmoral-form" class="record-form">
@@ -850,12 +870,12 @@
       <section id="idreplacement" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>REQUEST FOR ID REPLACEMENT</h3>
+            <h2>Logsheet</h2>
+            <h3>Request for ID Replacement</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="idreplacement">
-            <input type="search" placeholder="Search name, SR code, course, reason..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, course, reason..." aria-label="Search name, SR code, course, reason..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -870,7 +890,7 @@
 
           <div class="sheet-actions">
             <button class="primary" id="export-idreplacement-pdf">Print PDF</button>
-            <button class="ghost" type="button" data-archive="id-replacement" style="margin-left: 10px;">Archive CSV</button>
+            <button class="ghost" type="button" data-archive="id-replacement">Archive CSV</button>
           </div>
 
           <form id="idreplacement-form" class="record-form">
@@ -949,12 +969,12 @@
       <section id="leaveofabsence" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>LOGSHEET</h2>
-            <h3>REQUEST FOR LEAVE OF ABSENCE</h3>
+            <h2>Logsheet</h2>
+            <h3>Request for Leave of Absence</h3>
           </div>
 
           <div class="filter-bar" data-filter-scope="leaveofabsence">
-            <input type="search" placeholder="Search name, SR code, course, semester/period covered..." data-filter="query" />
+            <input type="search" placeholder="Search name, SR code, course, semester/period covered..." aria-label="Search name, SR code, course, semester/period covered..." data-filter="query" />
             <label>
               From
               <input type="date" data-filter="from" />
@@ -969,7 +989,7 @@
 
           <div class="sheet-actions">
             <button class="primary" id="export-leaveofabsence-pdf">Print PDF</button>
-            <button class="ghost" type="button" data-archive="leave-of-absence" style="margin-left: 10px;">Archive CSV</button>
+            <button class="ghost" type="button" data-archive="leave-of-absence">Archive CSV</button>
           </div>
 
           <form id="leaveofabsence-form" class="record-form">
@@ -1079,9 +1099,9 @@
       </div>
     </main>
 
-    <script src="runtime-config.js?v=5"></script>
+    <script src="runtime-config.js?v=6"></script>
     <script type="module" src="auth-guard.js?v=5"></script>
-    <script type="module" src="app.js?v=5"></script>
+    <script type="module" src="app.js?v=7"></script>
     <script
       src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
       integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"

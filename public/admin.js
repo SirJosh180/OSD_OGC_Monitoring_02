@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
+import { confirmDialog } from "./ui-feedback.js?v=1";
 
 const createUserForm = document.querySelector("#create-user-form");
 const createStatus = document.querySelector("#create-status");
@@ -330,8 +331,13 @@ async function loadUsers() {
     document.querySelectorAll(".delete-user-btn").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const email = e.target.closest('button').dataset.email;
-        const confirmMsg = `Are you sure you want to delete this user?\n\nEmail: ${email}\n\nThis action cannot be undone.`;
-        if (confirm(confirmMsg)) {
+        const confirmed = await confirmDialog({
+          title: "Delete this user account?",
+          message: `${email} will lose access to the system. This cannot be undone.`,
+          confirmText: "Delete user",
+          danger: true,
+        });
+        if (confirmed) {
           await deleteUser(email);
         }
       });
