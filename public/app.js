@@ -1,4 +1,5 @@
 import { getSupabase } from "./supabaseClient.js?v=5";
+import { toast, confirmDialog, setFormStatus, enhanceFormValidation } from "./ui-feedback.js?v=1";
 
 const TABLES = {
   minor: "minor_offenses",
@@ -463,6 +464,7 @@ function applyReadOnlyMode() {
       const submitButton = form.querySelector("[data-submit-label]");
       if (submitButton) {
         submitButton.disabled = true;
+        submitButton.dataset.readOnly = "true";
         submitButton.textContent = "Read Only";
       }
 
@@ -482,14 +484,6 @@ function applyHeadInterfaceRestrictions() {
   const archivedRecordsNavLink = document.querySelector('a[href="archived-records.html"]');
   if (archivedRecordsNavLink) {
     archivedRecordsNavLink.remove();
-  }
-
-  const archiveCenterButton = document.querySelector(".cards article:nth-child(2) .link");
-  if (archiveCenterButton) {
-    const archiveCard = archiveCenterButton.closest("article");
-    if (archiveCard) {
-      archiveCard.remove();
-    }
   }
 
   const brandTitle = document.querySelector(".brand-title");
@@ -817,6 +811,83 @@ function escapeHtml(value) {
   return element.innerHTML;
 }
 
+// ---- Table states (loading / empty / error) and result counts ----
+const loadFailures = new Set();
+
+function getRecordTableBodies() {
+  return [
+    tableBody,
+    majorTableBody,
+    uniformTableBody,
+    gatepassTableBody,
+    goodmoralTableBody,
+    idreplacementTableBody,
+    leaveofabsenceTableBody,
+  ].filter(Boolean);
+}
+
+function getTableColumnCount(tbody) {
+  const headerRows = tbody?.closest("table")?.querySelectorAll("thead tr") || [];
+  let maxColumns = 1;
+  headerRows.forEach((row) => {
+    let columns = 0;
+    row.querySelectorAll("th").forEach((cell) => {
+      columns += Number(cell.getAttribute("colspan") || 1);
+    });
+    maxColumns = Math.max(maxColumns, columns);
+  });
+  return maxColumns;
+}
+
+function showTablesLoading() {
+  getRecordTableBodies().forEach((tbody) => {
+    tbody.innerHTML = `<tr><td colspan="${getTableColumnCount(tbody)}" class="table-state is-loading"><span class="table-state-spinner" aria-hidden="true"></span>Loading records...</td></tr>`;
+  });
+}
+
+function hasActiveFilters(tbody) {
+  const filterBar = tbody?.closest(".tab")?.querySelector(".filter-bar");
+  if (!filterBar) return false;
+  return [...filterBar.querySelectorAll("input")].some((input) => String(input.value || "").trim() !== "");
+}
+
+function getEmptyStateMessage(tbody) {
+  if (loadFailures.has(tbody)) {
+    return "Records could not be loaded. Check your connection, then reload the page or pick the period again.";
+  }
+  if (hasActiveFilters(tbody)) {
+    return "No records match your search or date range. Clear the filters to see every record.";
+  }
+  const { year, semester } = getAcademicPeriod();
+  if (!canEditRecords()) {
+    return `No records for ${semester} AY ${year}.`;
+  }
+  return `No records for ${semester} AY ${year} yet. Use the form above to add the first one.`;
+}
+
+function updateResultCount(filterScope, shown, total) {
+  if (!filterScope) return;
+  const section = filterScope.closest(".tab") || filterScope.parentElement;
+  let counter = section?.querySelector(".result-count");
+  if (!counter) {
+    counter = document.createElement("p");
+    counter.className = "result-count";
+    counter.setAttribute("aria-live", "polite");
+    const actions = section?.querySelector(".sheet-actions");
+    if (actions) actions.prepend(counter);
+    else filterScope.insertAdjacentElement("afterend", counter);
+  }
+  const tbody = section?.querySelector("tbody");
+  if (tbody && loadFailures.has(tbody)) {
+    counter.textContent = "";
+    return;
+  }
+  counter.textContent =
+    shown === total
+      ? `${total} record${total === 1 ? "" : "s"}`
+      : `Showing ${shown} of ${total} record${total === 1 ? "" : "s"}`;
+}
+
 function hasTab(targetId) {
   return [...tabs].some((tab) => tab.id === targetId);
 }
@@ -848,17 +919,21 @@ function switchTab(targetId, options = {}) {
     tab.classList.toggle("active", tab.id === targetId);
   });
   navButtons.forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.tab === targetId);
+    const isActive = btn.dataset.tab === targetId;
+    btn.classList.toggle("active", isActive);
+    if (isActive) btn.setAttribute("aria-current", "page");
+    else btn.removeAttribute("aria-current");
   });
+
+  const activeNavButton = [...navButtons].find((btn) => btn.dataset.tab === targetId);
+  const tabLabel = activeNavButton ? activeNavButton.textContent.trim() : "";
+  document.title = tabLabel ? `${tabLabel} | OSD & OGC Monitoring` : "OSD & OGC Monitoring Websystem";
+  if (window.location.hash !== `#${targetId}`) {
+    history.replaceState(null, "", `#${targetId}`);
+  }
 
   if (persist) {
     localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, targetId);
-  }
-  
-  // Show/hide back button based on active tab
-  const backBtn = document.getElementById("back-to-dashboard-btn");
-  if (backBtn) {
-    backBtn.style.display = targetId === "dashboard" ? "none" : "flex";
   }
 }
 
@@ -883,13 +958,13 @@ function isRecordCompleted(moduleKey, record) {
 
 function getAnalyticsEntries() {
   return [
-    ...minorRecords.map((record) => ({ moduleKey: "minor", label: "Minor Offense", record })),
-    ...majorRecords.map((record) => ({ moduleKey: "major", label: "Major Offense", record })),
-    ...uniformRecords.map((record) => ({ moduleKey: "uniform", label: "Non-Wearing Uniform", record })),
-    ...gatepassRecords.map((record) => ({ moduleKey: "gatepass", label: "Gatepass", record })),
-    ...goodmoralRecords.map((record) => ({ moduleKey: "goodmoral", label: "Good Moral", record })),
-    ...idreplacementRecords.map((record) => ({ moduleKey: "idreplacement", label: "ID Replacement", record })),
-    ...leaveofabsenceRecords.map((record) => ({ moduleKey: "leaveofabsence", label: "Leave of Absence", record })),
+    ...getAnalyticsRecords("minor").map((record) => ({ moduleKey: "minor", label: "Minor Offense", record })),
+    ...getAnalyticsRecords("major").map((record) => ({ moduleKey: "major", label: "Major Offense", record })),
+    ...getAnalyticsRecords("uniform").map((record) => ({ moduleKey: "uniform", label: "Non-Wearing Uniform", record })),
+    ...getAnalyticsRecords("gatepass").map((record) => ({ moduleKey: "gatepass", label: "Gatepass", record })),
+    ...getAnalyticsRecords("goodmoral").map((record) => ({ moduleKey: "goodmoral", label: "Good Moral", record })),
+    ...getAnalyticsRecords("idreplacement").map((record) => ({ moduleKey: "idreplacement", label: "ID Replacement", record })),
+    ...getAnalyticsRecords("leaveofabsence").map((record) => ({ moduleKey: "leaveofabsence", label: "Leave of Absence", record })),
   ].map((entry) => ({
     ...entry,
     date: normalizeDateValue(entry.record),
@@ -899,20 +974,7 @@ function getAnalyticsEntries() {
 
 function getAnalyticsModuleRows() {
   return ANALYTICS_MODULES.map((module) => {
-    const records =
-      module.key === "minor"
-        ? minorRecords
-        : module.key === "major"
-          ? majorRecords
-          : module.key === "uniform"
-            ? uniformRecords
-            : module.key === "gatepass"
-              ? gatepassRecords
-              : module.key === "goodmoral"
-                ? goodmoralRecords
-                : module.key === "idreplacement"
-                  ? idreplacementRecords
-                  : leaveofabsenceRecords;
+    const records = getAnalyticsRecords(module.key);
     const completed = records.filter((record) => isRecordCompleted(module.key, record)).length;
 
     return {
@@ -934,6 +996,104 @@ function getModuleRecords(moduleKey) {
   return leaveofabsenceRecords;
 }
 
+// ---- Analytics date range (applies to the Analytics tab only) ----
+let analyticsDateRange = { from: "", to: "" };
+
+function hasAnalyticsDateFilter() {
+  return Boolean(analyticsDateRange.from || analyticsDateRange.to);
+}
+
+function isInAnalyticsRange(moduleKey, record) {
+  if (!hasAnalyticsDateFilter()) return true;
+  const value = String(getRecordDateValue(moduleKey, record) || "").slice(0, 10);
+  if (!value) return false;
+  if (analyticsDateRange.from && value < analyticsDateRange.from) return false;
+  if (analyticsDateRange.to && value > analyticsDateRange.to) return false;
+  return true;
+}
+
+function getAnalyticsRecords(moduleKey) {
+  const records = getModuleRecords(moduleKey);
+  return hasAnalyticsDateFilter() ? records.filter((record) => isInAnalyticsRange(moduleKey, record)) : records;
+}
+
+function toIsoDate(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function describeAnalyticsRange() {
+  const { from, to } = analyticsDateRange;
+  if (from && to) return `${formatDate(from)} to ${formatDate(to)}`;
+  if (from) return `from ${formatDate(from)}`;
+  if (to) return `up to ${formatDate(to)}`;
+  return "";
+}
+
+function syncAnalyticsDateControls(activePreset = null) {
+  const fromInput = document.querySelector("#analytics-date-from");
+  const toInput = document.querySelector("#analytics-date-to");
+  const clearButton = document.querySelector("#analytics-date-clear");
+  const note = document.querySelector("#analytics-date-note");
+  const period = getAcademicPeriodRange();
+  [fromInput, toInput].forEach((input) => {
+    if (!input) return;
+    input.min = period?.startDate || "";
+    input.max = period?.endDate || "";
+  });
+  if (fromInput) fromInput.value = analyticsDateRange.from;
+  if (toInput) toInput.value = analyticsDateRange.to;
+  if (clearButton) clearButton.hidden = !hasAnalyticsDateFilter();
+  if (note) {
+    note.textContent = hasAnalyticsDateFilter() ? `Showing records dated ${describeAnalyticsRange()}.` : "";
+  }
+  const preset = activePreset ?? (hasAnalyticsDateFilter() ? "" : "all");
+  document.querySelectorAll("[data-analytics-range]").forEach((button) => {
+    const isActive = button.dataset.analyticsRange === preset;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-pressed", String(isActive));
+  });
+}
+
+function setAnalyticsDateRange(from, to, activePreset = null) {
+  let start = String(from || "");
+  let end = String(to || "");
+  if (start && end && start > end) [start, end] = [end, start];
+  analyticsDateRange = { from: start, to: end };
+  syncAnalyticsDateControls(activePreset);
+  renderAnalyticsModule();
+}
+
+function initializeAnalyticsDateFilter() {
+  const fromInput = document.querySelector("#analytics-date-from");
+  const toInput = document.querySelector("#analytics-date-to");
+  const clearButton = document.querySelector("#analytics-date-clear");
+  if (!fromInput || !toInput) return;
+
+  const onChange = () => setAnalyticsDateRange(fromInput.value, toInput.value);
+  fromInput.addEventListener("change", onChange);
+  toInput.addEventListener("change", onChange);
+  clearButton?.addEventListener("click", () => setAnalyticsDateRange("", "", "all"));
+
+  document.querySelectorAll("[data-analytics-range]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const preset = button.dataset.analyticsRange;
+      if (preset === "all") {
+        setAnalyticsDateRange("", "", "all");
+        return;
+      }
+      // Count back from today, or from the end of the semester if it is already over.
+      const period = getAcademicPeriodRange();
+      const today = toIsoDate(new Date());
+      const end = period?.endDate && period.endDate < today ? period.endDate : today;
+      const endDate = toSafeDate(`${end}T00:00:00`);
+      const startDate = new Date(endDate);
+      startDate.setDate(startDate.getDate() - (Number(preset) - 1));
+      setAnalyticsDateRange(toIsoDate(startDate), end, preset);
+    });
+  });
+  syncAnalyticsDateControls("all");
+}
+
 function getModuleTrendStats(records, moduleKey) {
   const period = getAcademicPeriodRange();
   const buckets = getMonthlyTrendBuckets(period);
@@ -947,14 +1107,14 @@ function getModuleTrendStats(records, moduleKey) {
   const currentCount = currentBucket
     ? datedRecords.filter((entry) => {
         const date = toSafeDate(entry.date);
-        return date && date.getMonth() === currentBucket.monthIndex;
+        return date && getMonthKey(date) === currentBucket.key;
       }).length
     : 0;
 
   const previousCount = previousBucket
     ? datedRecords.filter((entry) => {
         const date = toSafeDate(entry.date);
-        return date && date.getMonth() === previousBucket.monthIndex;
+        return date && getMonthKey(date) === previousBucket.key;
       }).length
     : 0;
 
@@ -983,13 +1143,47 @@ function getDaysAgo(date, dayOffset) {
   return clone;
 }
 
+const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function getMonthKey(value) {
+  const date = value instanceof Date ? value : toSafeDate(value);
+  if (!date) return "";
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+// Months of the selected semester (e.g. Aug-Dec for First Semester), plus any
+// other month that actually has records, in calendar order.
 function getMonthlyTrendBuckets(period) {
   if (!period?.year || !period?.semester) return [];
-  const labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  return labels.map((label, monthIndex) => ({
-    monthIndex,
-    label,
-  }));
+  const keys = new Set();
+  const start = toSafeDate(`${analyticsDateRange.from || period.startDate}T00:00:00`);
+  const end = toSafeDate(`${analyticsDateRange.to || period.endDate}T00:00:00`);
+  if (start && end) {
+    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+    while (cursor <= end) {
+      keys.add(getMonthKey(cursor));
+      cursor.setMonth(cursor.getMonth() + 1);
+    }
+  }
+  ANALYTICS_MODULES.forEach((module) => {
+    getAnalyticsRecords(module.key).forEach((record) => {
+      const key = getMonthKey(getRecordDateValue(module.key, record));
+      if (key) keys.add(key);
+    });
+  });
+
+  const sorted = [...keys].sort();
+  const years = new Set(sorted.map((key) => key.slice(0, 4)));
+  return sorted.map((key) => {
+    const monthIndex = Number(key.slice(5, 7)) - 1;
+    const label = years.size > 1 ? `${MONTH_LABELS[monthIndex]} '${key.slice(2, 4)}` : MONTH_LABELS[monthIndex];
+    return { key, monthIndex, label };
+  });
+}
+
+function getRecordDateValue(moduleKey, record) {
+  const raw = moduleKey === "minor" || moduleKey === "major" ? record.date_of_complaint : record.date;
+  return raw || record.created_at || "";
 }
 
 function toSafeDate(value) {
@@ -1039,7 +1233,7 @@ function buildTrendSeries(entries, period = getAcademicPeriodRange()) {
   const points = buckets.map((bucket) =>
     entries.filter((entry) => {
       const entryDate = toSafeDate(entry.date);
-      return entryDate && entryDate.getMonth() === bucket.monthIndex;
+      return entryDate && getMonthKey(entryDate) === bucket.key;
     }).length
   );
   return { labels, points };
@@ -1061,11 +1255,11 @@ function buildModuleTrendSeries(period = getAcademicPeriodRange()) {
 
   for (const bucket of buckets) {
     series.forEach((moduleSeries) => {
-      const records = getModuleRecords(moduleSeries.key);
+      const records = getAnalyticsRecords(moduleSeries.key);
       const count = records.filter((record) => {
         const rawDate = moduleSeries.key === "minor" || moduleSeries.key === "major" ? record.date_of_complaint : record.date;
         const recordDate = toSafeDate(rawDate || record.created_at);
-        return recordDate && recordDate.getMonth() === bucket.monthIndex;
+        return recordDate && getMonthKey(recordDate) === bucket.key;
       }).length;
       moduleSeries.values.push(count);
     });
@@ -1077,16 +1271,25 @@ function buildModuleTrendSeries(period = getAcademicPeriodRange()) {
   };
 }
 
-function getTopOffense() {
-  const topCategory = TOP_OFFENSE_MODULES
-    .map((moduleKey) => ({ name: TOP_OFFENSE_LABELS[moduleKey] || moduleKey, count: getModuleRecords(moduleKey).length }))
-    .sort((left, right) => {
-      if (right.count !== left.count) return right.count - left.count;
-      return left.name.localeCompare(right.name);
-    })[0];
+function getOffenseCounts() {
+  const counts = new Map();
+  [...getAnalyticsRecords("minor"), ...getAnalyticsRecords("major")].forEach((record) => {
+    const name = String(record.offense || "").trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    const current = counts.get(key) || { key: `offense:${key}`, name, count: 0 };
+    current.count += 1;
+    counts.set(key, current);
+  });
+  return [...counts.values()].sort((left, right) => {
+    if (right.count !== left.count) return right.count - left.count;
+    return left.name.localeCompare(right.name);
+  });
+}
 
-  if (!topCategory || !topCategory.count) return null;
-  return topCategory;
+function getTopOffense() {
+  const top = getOffenseCounts()[0];
+  return top && top.count ? { name: top.name, count: top.count } : null;
 }
 
 function buildLocalAnalyticsSummary() {
@@ -1105,7 +1308,7 @@ function buildLocalAnalyticsSummary() {
   const changePercent = clampPercent(
     previousCount ? Math.round(((recentCount - previousCount) / previousCount) * 100) : recentCount ? 100 : 0
   );
-  const goodMoralFlags = goodmoralRecords.filter((record) => record.has_minor_offense).length;
+  const goodMoralFlags = getAnalyticsRecords("goodmoral").filter((record) => record.has_minor_offense).length;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -1141,7 +1344,7 @@ function buildLocalCampusBreakdown() {
   const grouped = new Map();
 
   ANALYTICS_MODULES.forEach((module) => {
-    const moduleRecords = getModuleRecords(module.key);
+    const moduleRecords = getAnalyticsRecords(module.key);
     moduleRecords.forEach((record) => {
       const orgId = Number(record?.organization_id || 0);
       if (!orgId) return;
@@ -1182,12 +1385,14 @@ function buildLocalOffenseMapByOrganization() {
   const offenseMapByOrg = new Map();
 
   TOP_OFFENSE_MODULES.forEach((moduleKey) => {
-    const offenseText = TOP_OFFENSE_LABELS[moduleKey] || moduleKey;
-    const offenseKey = moduleKey;
-
-    getModuleRecords(moduleKey).forEach((record) => {
+    getAnalyticsRecords(moduleKey).forEach((record) => {
       const orgId = Number(record?.organization_id || 0);
       if (!orgId) return;
+      // Use the actual offense written on minor/major records; uniform
+      // violations have no offense field, so they keep their module label.
+      const recordedOffense = moduleKey === "uniform" ? "" : String(record?.offense || "").trim();
+      const offenseText = recordedOffense || TOP_OFFENSE_LABELS[moduleKey] || moduleKey;
+      const offenseKey = offenseText.toLowerCase();
 
       if (!offenseMapByOrg.has(orgId)) {
         offenseMapByOrg.set(orgId, new Map());
@@ -1420,22 +1625,24 @@ function shouldPreferLocalAnalytics(remoteSummary, localSummary) {
   return localModuleTotal > 0 && remoteModuleTotal === 0;
 }
 
-function getBusiestDay(trend) {
-  if (!trend?.values?.length || !trend?.labels?.length) return null;
-  let maxIndex = 0;
-  let maxValue = Number(trend.values[0] || 0);
-  trend.values.forEach((value, index) => {
-    const numericValue = Number(value || 0);
-    if (numericValue > maxValue) {
-      maxValue = numericValue;
-      maxIndex = index;
-    }
+function getDailyCounts() {
+  const counts = new Map();
+  ANALYTICS_MODULES.forEach((module) => {
+    getAnalyticsRecords(module.key).forEach((record) => {
+      const date = toSafeDate(getRecordDateValue(module.key, record));
+      if (!date) return;
+      const key = date.toISOString().slice(0, 10);
+      counts.set(key, (counts.get(key) || 0) + 1);
+    });
   });
-  if (!maxValue) return null;
-  return {
-    label: trend.labels[maxIndex] || "--",
-    count: maxValue,
-  };
+  return [...counts.entries()]
+    .map(([date, count]) => ({ date, label: formatDate(date), count }))
+    .sort((left, right) => right.count - left.count || (left.date < right.date ? 1 : -1));
+}
+
+function getBusiestDay() {
+  const top = getDailyCounts()[0];
+  return top ? { label: top.label, count: top.count } : null;
 }
 
 function getAttentionModule(modules) {
@@ -1446,25 +1653,34 @@ function getAttentionModule(modules) {
 }
 
 function getTopOffenseBreakdown(limit = 6) {
-  const rows = TOP_OFFENSE_MODULES.map((moduleKey) => ({
-    key: moduleKey,
-    name: TOP_OFFENSE_LABELS[moduleKey] || moduleKey,
-    count: getModuleRecords(moduleKey).length,
-  }))
-    .sort((left, right) => {
-      if (right.count !== left.count) return right.count - left.count;
-      return left.name.localeCompare(right.name);
-    })
-    .slice(0, limit);
-
-  return rows;
+  return getOffenseCounts().slice(0, limit);
 }
 
 function getCategoryRecords(categoryKey, limit = 10) {
+  if (String(categoryKey || "").startsWith("offense:")) {
+    const offenseKey = categoryKey.slice("offense:".length);
+    return [
+      ...getAnalyticsRecords("minor").map((record) => ({ record, module: "Minor Offense" })),
+      ...getAnalyticsRecords("major").map((record) => ({ record, module: "Major Offense" })),
+    ]
+      .filter(({ record }) => String(record.offense || "").trim().toLowerCase() === offenseKey)
+      .map(({ record, module }) => ({
+        categoryKey,
+        module,
+        date: normalizeDateValue(record),
+        name: record.name_of_student || "",
+        srCode: record.sr_code || "",
+        detail: String(record.sanction || "").trim() ? `Sanction: ${record.sanction}` : "No sanction yet",
+        rawDate: normalizeDateValue(record),
+      }))
+      .sort((left, right) => (toSafeDate(right.rawDate)?.getTime() || 0) - (toSafeDate(left.rawDate)?.getTime() || 0))
+      .slice(0, limit);
+  }
+
   const module = ANALYTICS_MODULES.find((item) => item.key === categoryKey);
   if (!module) return [];
 
-  return getModuleRecords(module.key)
+  return getAnalyticsRecords(module.key)
     .map((record) => {
       const detail =
         module.key === "minor" || module.key === "major"
@@ -1494,21 +1710,9 @@ function getCategoryRecords(categoryKey, limit = 10) {
 }
 
 function getBusiestDays(limit = 6) {
-  const summary = getAnalyticsSummary();
-  const labels = summary?.trend?.labels || [];
-  const values = summary?.trend?.values || [];
-  const rows = labels
-    .map((label, index) => ({ label, count: Number(values[index] || 0), index }))
-    .filter((row) => row.count > 0);
-
-  if (!rows.length) return [];
-
-  const busiestRow = rows.reduce((best, row) => (row.count > best.count ? row : best), rows[0]);
-  const remainingRows = rows
-    .filter((row) => row.index !== busiestRow.index)
-    .sort((left, right) => right.index - left.index);
-
-  return [busiestRow, ...remainingRows].slice(0, limit).map(({ label, count }) => ({ label, count }));
+  return getDailyCounts()
+    .slice(0, limit)
+    .map(({ label, count }) => ({ label, count }));
 }
 
 function getInsightModalPayload(insightKey) {
@@ -1853,7 +2057,7 @@ function renderAnalyticsBarList(container, rows) {
     <div class="analytics-module-stack">
       ${sortedRows
         .map((row, index) => {
-          const stats = getModuleTrendStats(getModuleRecords(row.key), row.key);
+          const stats = getModuleTrendStats(getAnalyticsRecords(row.key), row.key);
           const changeBadge = formatModuleChangeBadge(stats);
           const moduleColor = getModuleColor(row.key);
           const moduleSoftColor = hexToRgba(moduleColor, 0.12);
@@ -1894,7 +2098,7 @@ function renderAnalyticsTrendChart(container, labels, seriesRows) {
   );
 
   if (!labels.length || !activeSeries.length) {
-    container.innerHTML = '<div class="analytics-chart-empty">No activity recorded for Jan-Dec in the selected semester and academic year.</div>';
+    container.innerHTML = '<div class="analytics-chart-empty">No records in the selected dates.</div>';
     return;
   }
 
@@ -2196,9 +2400,14 @@ function renderAnalyticsCampusChart(container, campusData) {
 function renderAnalyticsModule(summary = null) {
   const remoteSummary = summary || getAnalyticsSummary();
   const localSummary = buildLocalAnalyticsSummary();
-  const analytics = shouldPreferLocalAnalytics(remoteSummary, localSummary) ? localSummary : remoteSummary;
+  const analytics =
+    hasAnalyticsDateFilter() || shouldPreferLocalAnalytics(remoteSummary, localSummary) ? localSummary : remoteSummary;
   const activePeriod = getAcademicPeriodRange();
-  const trendTitle = activePeriod ? `${activePeriod.semester} AY ${activePeriod.year}` : "Selected Academic Period";
+  const trendTitle = hasAnalyticsDateFilter()
+    ? describeAnalyticsRange()
+    : activePeriod
+      ? `${activePeriod.semester} AY ${activePeriod.year}`
+      : "Selected Academic Period";
   const totalRecords = analytics.totals.totalRecords;
   const completedRecords = analytics.totals.completedRecords;
   const pendingRecords = analytics.totals.pendingRecords;
@@ -2208,7 +2417,7 @@ function renderAnalyticsModule(summary = null) {
   const backlogRate = totalRecords ? Math.round((pendingRecords / totalRecords) * 100) : 0;
   const topModule = analytics.insights.topModule;
   const topOffense = analytics.insights.topOffense;
-  const busiestDay = getBusiestDay(analytics.trend);
+  const busiestDay = getBusiestDay();
   const attentionModule = getAttentionModule(analytics.modules);
   const trendChange = formatTrendChange(
     analytics.trend.changePercent,
@@ -2227,13 +2436,17 @@ function renderAnalyticsModule(summary = null) {
     analyticsTopOffense.textContent = topOffense ? topOffense.name : "No offense data yet";
   }
   if (analyticsTopOffenseCount) {
-    analyticsTopOffenseCount.textContent = topOffense ? `${topOffense.count} related records` : "No records yet";
+    analyticsTopOffenseCount.textContent = topOffense
+      ? `${topOffense.count} case${topOffense.count === 1 ? "" : "s"} ${hasAnalyticsDateFilter() ? "in this range" : "this period"}`
+      : "No records yet";
   }
   if (analyticsBusiestDay) {
     analyticsBusiestDay.textContent = busiestDay ? busiestDay.label : "No activity window";
   }
   if (analyticsBusiestDayCount) {
-    analyticsBusiestDayCount.textContent = busiestDay ? `${busiestDay.count} records posted` : "No activity yet";
+    analyticsBusiestDayCount.textContent = busiestDay
+      ? `${busiestDay.count} record${busiestDay.count === 1 ? "" : "s"} logged that day`
+      : "No activity yet";
   }
   if (analyticsAttentionModule) {
     analyticsAttentionModule.textContent = attentionModule ? attentionModule.label : "All modules stable";
@@ -2351,56 +2564,37 @@ function renderAnalyticsModule(summary = null) {
   }
 }
 
-function formatDashboardDetail(item) {
-  if (item.type === "Minor Offense") return item.record.offense || "";
-  if (item.type === "Major Offense") return item.record.offense || "";
-  if (item.type === "Good Moral") {
-    const purpose = item.record.purpose || "";
-    return item.record.has_minor_offense ? `${purpose} (Minor offense tagged)` : purpose;
+function getRecordDetail(moduleKey, record) {
+  if (moduleKey === "minor" || moduleKey === "major") return String(record.offense || "").trim();
+  if (moduleKey === "goodmoral") {
+    const purpose = String(record.purpose || "").trim();
+    return record.has_minor_offense ? `${purpose} (offense on record)` : purpose;
   }
-  return item.record.reason || "";
+  if (moduleKey === "leaveofabsence") return String(record.semester_period_covered || "").trim();
+  return String(record.reason || "").trim();
 }
 
-function buildRecentDashboardItems() {
-  const mappedMinor = minorRecords.map((record) => ({
-    type: "Minor Offense",
-    date: normalizeDateValue(record),
-    name: record.name_of_student || "",
-    srCode: record.sr_code || "",
-    record,
-  }));
-  const mappedMajor = majorRecords.map((record) => ({
-    type: "Major Offense",
-    date: normalizeDateValue(record),
-    name: record.name_of_student || "",
-    srCode: record.sr_code || "",
-    record,
-  }));
-  const mappedUniform = uniformRecords.map((record) => ({
-    type: "Non-Wearing Uniform",
-    date: normalizeDateValue(record),
-    name: record.name || "",
-    srCode: record.sr_code || "",
-    record,
-  }));
-  const mappedGatepass = gatepassRecords.map((record) => ({
-    type: "Gatepass",
-    date: normalizeDateValue(record),
-    name: record.name || "",
-    srCode: record.sr_code || "",
-    record,
-  }));
-  const mappedGoodmoral = goodmoralRecords.map((record) => ({
-    type: "Good Moral",
-    date: normalizeDateValue(record),
-    name: record.name || "",
-    srCode: record.sr_code || "",
-    record,
-  }));
+function buildRecentDashboardItems(limit = 10) {
+  return ANALYTICS_MODULES.flatMap((module) =>
+    getModuleRecords(module.key).map((record) => ({
+      moduleKey: module.key,
+      type: module.label,
+      color: module.color,
+      date: normalizeDateValue(record),
+      name: record.name_of_student || record.name || "",
+      srCode: record.sr_code || "",
+      record,
+    }))
+  )
+    .sort((a, b) => {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return String(b.record.created_at || "").localeCompare(String(a.record.created_at || ""));
+    })
+    .slice(0, limit);
+}
 
-  return [...mappedMinor, ...mappedMajor, ...mappedUniform, ...mappedGatepass, ...mappedGoodmoral]
-    .sort((a, b) => (a.date < b.date ? 1 : -1))
-    .slice(0, 10);
+function renderModuleBadge(label, color) {
+  return `<span class="module-badge" style="--module-color: ${color}">${escapeHtml(label)}</span>`;
 }
 
 function renderDashboardActivity() {
@@ -2410,7 +2604,7 @@ function renderDashboardActivity() {
 
   if (!items.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="5">No entries yet.</td>`;
+    row.innerHTML = `<td colspan="5" class="table-state">No entries for this period yet.</td>`;
     dashboardActivityBody.appendChild(row);
     return;
   }
@@ -2419,13 +2613,81 @@ function renderDashboardActivity() {
     const row = document.createElement("tr");
     row.innerHTML = `
       <td>${escapeHtml(formatDate(item.date))}</td>
-      <td>${escapeHtml(item.type)}</td>
+      <td>${renderModuleBadge(item.type, item.color)}</td>
       <td>${escapeHtml(item.name)}</td>
       <td>${escapeHtml(item.srCode)}</td>
-      <td>${escapeHtml(formatDashboardDetail(item))}</td>
+      <td>${escapeHtml(getRecordDetail(item.moduleKey, item.record))}</td>
     `;
     dashboardActivityBody.appendChild(row);
   });
+}
+
+function renderDashboardModuleList() {
+  const container = document.querySelector("#dashboard-module-list");
+  if (!container) return;
+  const rows = ANALYTICS_MODULES.map((module) => ({ ...module, count: getModuleRecords(module.key).length }));
+  const max = Math.max(1, ...rows.map((row) => row.count));
+  container.innerHTML = rows
+    .map(
+      (row) => `
+        <button type="button" class="module-row" data-open-tab="${row.key}" style="--module-color: ${row.color}">
+          <span class="module-row-label"><span class="module-dot" aria-hidden="true"></span>${escapeHtml(row.label)}</span>
+          <span class="module-row-bar" aria-hidden="true"><span style="width: ${Math.round((row.count / max) * 100)}%"></span></span>
+          <strong class="module-row-count">${row.count}</strong>
+        </button>
+      `
+    )
+    .join("");
+}
+
+function getDaysSince(value) {
+  const date = toSafeDate(value);
+  if (!date) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  date.setHours(0, 0, 0, 0);
+  return Math.max(0, Math.round((today - date) / 86400000));
+}
+
+function renderDashboardAttention() {
+  const container = document.querySelector("#dashboard-attention-list");
+  if (!container) return;
+  const pending = [
+    ...minorRecords.map((record) => ({ record, moduleKey: "minor" })),
+    ...majorRecords.map((record) => ({ record, moduleKey: "major" })),
+  ]
+    .filter(({ moduleKey, record }) => !isRecordCompleted(moduleKey, record))
+    .sort((a, b) => (normalizeDateValue(a.record) > normalizeDateValue(b.record) ? 1 : -1));
+
+  if (!pending.length) {
+    container.innerHTML = `<p class="attention-empty">Every offense case this period has a sanction.</p>`;
+    return;
+  }
+
+  const shown = pending.slice(0, 5);
+  container.innerHTML =
+    shown
+      .map(({ record, moduleKey }) => {
+        const module = ANALYTICS_MODULES.find((item) => item.key === moduleKey);
+        const days = getDaysSince(normalizeDateValue(record));
+        const age = days === null ? "" : days === 0 ? "Today" : `${days} day${days === 1 ? "" : "s"} ago`;
+        return `
+          <button type="button" class="attention-row" data-open-tab="${moduleKey}">
+            <span class="attention-main">
+              <strong>${escapeHtml(record.name_of_student || "Unnamed student")}</strong>
+              <span>${escapeHtml(record.offense || "No offense entered")}</span>
+            </span>
+            <span class="attention-meta">
+              ${renderModuleBadge(module?.label || "", module?.color || "#64748b")}
+              <small>${escapeHtml(age)}</small>
+            </span>
+          </button>
+        `;
+      })
+      .join("") +
+    (pending.length > shown.length
+      ? `<p class="attention-more">and ${pending.length - shown.length} more pending case${pending.length - shown.length === 1 ? "" : "s"}</p>`
+      : "");
 }
 
 function updateDashboardCounters() {
@@ -2438,6 +2700,8 @@ function updateDashboardCounters() {
     kpiGoodmoralFlagged.textContent = goodmoralRecords.filter((row) => row.has_minor_offense).length;
   }
   renderDashboardActivity();
+  renderDashboardModuleList();
+  renderDashboardAttention();
   renderAnalyticsModule();
   loadDashboard();
 }
@@ -2632,11 +2896,12 @@ async function saveGoodMoralRecord(payload, editId) {
     else await createRow(TABLES.goodmoral, payload);
 
     setFormEditState(goodmoralForm, false);
-    goodmoralStatus.textContent = editId ? "Record updated." : "Record saved.";
+    setFormStatus(goodmoralStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
     await loadGoodmoralRecords();
     await loadDashboard();
   } catch (error) {
-    goodmoralStatus.textContent = error.message || "Something went wrong. Please try again.";
+    setFormStatus(goodmoralStatus, error.message || "Something went wrong. Please try again.", "error");
   }
 }
 
@@ -2667,8 +2932,8 @@ async function openPrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -2727,8 +2992,8 @@ async function openMajorPrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -2784,8 +3049,8 @@ async function openUniformPrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -2841,8 +3106,8 @@ async function openGatepassPrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -2898,8 +3163,8 @@ async function openGoodmoralPrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -2955,8 +3220,8 @@ async function openIdreplacementPrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -3012,8 +3277,8 @@ async function openLeaveofabsencePrintView() {
           .header-text h3 { margin: 2px 0; font-size: 13px; font-weight: bold; }
           .header-text h4 { margin: 2px 0; font-size: 13px; font-weight: normal; }
           .log-title { text-align: center; margin: 20px 0; }
-          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; }
-          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; }
+          .log-title h2 { margin: 0; font-size: 20px; font-weight: bold; letter-spacing: 2px; text-transform: uppercase; }
+          .log-title h3 { margin: 4px 0 0; font-size: 16px; font-weight: bold; letter-spacing: 1px; text-transform: uppercase; }
           table { width: 100%; border-collapse: collapse; font-size: 11px; }
           th, td { border: 1px solid #111; padding: 6px; text-align: center; }
           th { background: #f5f5f5; font-weight: bold; }
@@ -3146,7 +3411,7 @@ function renderRows(records) {
   tableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="12">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="12" class="table-state">${escapeHtml(getEmptyStateMessage(tableBody))}</td>`;
     tableBody.appendChild(row);
     return;
   }
@@ -3175,7 +3440,7 @@ function renderMajorRows(records) {
   majorTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="15">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="15" class="table-state">${escapeHtml(getEmptyStateMessage(majorTableBody))}</td>`;
     majorTableBody.appendChild(row);
     return;
   }
@@ -3207,7 +3472,7 @@ function renderUniformRows(records) {
   uniformTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(uniformTableBody))}</td>`;
     uniformTableBody.appendChild(row);
     return;
   }
@@ -3235,7 +3500,7 @@ function renderGatepassRows(records) {
   gatepassTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(gatepassTableBody))}</td>`;
     gatepassTableBody.appendChild(row);
     return;
   }
@@ -3263,7 +3528,7 @@ function renderGoodmoralRows(records) {
   goodmoralTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(goodmoralTableBody))}</td>`;
     goodmoralTableBody.appendChild(row);
     return;
   }
@@ -3338,6 +3603,7 @@ function applyMinorFilters() {
     return inRange && matches;
   });
   renderRows(filtered);
+  updateResultCount(minorFilter, filtered.length, minorRecords.length);
 }
 
 function applyMajorFilters() {
@@ -3348,10 +3614,11 @@ function applyMajorFilters() {
 
   const filtered = majorRecords.filter((record) => {
     const inRange = withinDateRange(record.date_of_complaint, from, to);
-    const matches = matchesQuery(record, ["name_of_student", "sr_code", "offense", "reported_by", "year_program"], query);
+    const matches = matchesQuery(record, ["name_of_student", "sr_code", "offense", "complainant", "year_program"], query);
     return inRange && matches;
   });
   renderMajorRows(filtered);
+  updateResultCount(majorFilter, filtered.length, majorRecords.length);
 }
 
 function applyUniformFilters() {
@@ -3366,6 +3633,7 @@ function applyUniformFilters() {
     return inRange && matches;
   });
   renderUniformRows(filtered);
+  updateResultCount(uniformFilter, filtered.length, uniformRecords.length);
 }
 
 function applyGatepassFilters() {
@@ -3380,6 +3648,7 @@ function applyGatepassFilters() {
     return inRange && matches;
   });
   renderGatepassRows(filtered);
+  updateResultCount(gatepassFilter, filtered.length, gatepassRecords.length);
 }
 
 function applyGoodmoralFilters() {
@@ -3394,13 +3663,14 @@ function applyGoodmoralFilters() {
     return inRange && matches;
   });
   renderGoodmoralRows(filtered);
+  updateResultCount(goodmoralFilter, filtered.length, goodmoralRecords.length);
 }
 
 function renderIdreplacementRows(records) {
   idreplacementTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(idreplacementTableBody))}</td>`;
     idreplacementTableBody.appendChild(row);
     return;
   }
@@ -3436,13 +3706,14 @@ function applyIdreplacementFilters() {
     return inRange && matches;
   });
   renderIdreplacementRows(filtered);
+  updateResultCount(idreplacementFilter, filtered.length, idreplacementRecords.length);
 }
 
 function renderLeaveofabsenceRows(records) {
   leaveofabsenceTableBody.innerHTML = "";
   if (!records.length) {
     const row = document.createElement("tr");
-    row.innerHTML = `<td colspan="11">No records yet. Create the first entry below.</td>`;
+    row.innerHTML = `<td colspan="11" class="table-state">${escapeHtml(getEmptyStateMessage(leaveofabsenceTableBody))}</td>`;
     leaveofabsenceTableBody.appendChild(row);
     return;
   }
@@ -3478,6 +3749,7 @@ function applyLeaveofabsenceFilters() {
     return inRange && matches;
   });
   renderLeaveofabsenceRows(filtered);
+  updateResultCount(leaveofabsenceFilter, filtered.length, leaveofabsenceRecords.length);
 }
 
 function setupFilters(scopeElement, applyFn) {
@@ -3509,6 +3781,12 @@ function setFormEditState(form, isEditing) {
   const submitButton = form.querySelector("[data-submit-label]");
   const cancelButton = form.querySelector("[data-edit-cancel]");
 
+  const heading = form.querySelector(".form-header h3");
+  form.classList.toggle("is-editing", Boolean(isEditing));
+  if (heading) {
+    heading.textContent = isEditing ? "Edit Record" : "Create Record";
+  }
+
   if (isEditing) {
     if (submitButton) {
       submitButton.textContent = "Update Record";
@@ -3530,7 +3808,11 @@ function setFormEditState(form, isEditing) {
 
 function fillForm(form, record, fields) {
   if (!form || !record) return;
-  fields.forEach((field) => {
+  // Use the form's own field names so every input is filled even when the
+  // hand-kept list drifts from the markup (e.g. complainant vs reported_by).
+  const formFields = [...new Set([...form.elements].map((element) => element.name).filter(Boolean))];
+  const fieldNames = formFields.length ? formFields : fields;
+  fieldNames.forEach((field) => {
     if (field === "sex") {
       const radio = form.querySelector(`input[name="sex"][value="${record.sex}"]`);
       if (radio) radio.checked = true;
@@ -3551,7 +3833,7 @@ function attachRowActions({ tableElement, tableName, getRecords, form, fields, r
     const dismissButton = event.target.closest("[data-action='dismiss']");
 
     if ((editButton || archiveButton || dismissButton) && !canEditRecords()) {
-      alert("Read-only access: Head can view and export records only.");
+      toast("Read-only access: Head can view and export records only.", { type: "error" });
       return;
     }
 
@@ -3564,37 +3846,53 @@ function attachRowActions({ tableElement, tableName, getRecords, form, fields, r
       fillForm(form, record, fields);
       setFormEditState(form, true);
       form.scrollIntoView({ behavior: "smooth", block: "start" });
+      const firstField = form.querySelector("input:not([type='hidden']):not([readonly]), select, textarea");
+      if (firstField) firstField.focus({ preventScroll: true });
       return;
     }
 
     if (archiveButton) {
       const id = archiveButton.dataset.id;
       if (!id) return;
-      const confirmed = window.confirm("Archive this record? You can view and restore it later from the Archive page.");
+      const confirmed = await confirmDialog({
+        title: "Archive this record?",
+        message: "It will move to Archived Records, where you can view or restore it later.",
+        confirmText: "Archive",
+      });
       if (!confirmed) return;
 
-    try {
-      await archiveRow(tableName, id);
-      await reloadFn();
-      await loadDashboard();
-      alert("Record archived successfully!");
-    } catch (error) {
-      alert(error.message || "Unable to archive record.");
-    }
+      archiveButton.disabled = true;
+      try {
+        await archiveRow(tableName, id);
+        if (form?.dataset.editId === String(id)) setFormEditState(form, false);
+        await reloadFn();
+        await loadDashboard();
+        toast("Record archived. You can restore it from Archived Records.", { type: "success" });
+      } catch (error) {
+        archiveButton.disabled = false;
+        toast(error.message || "Unable to archive record.", { type: "error" });
+      }
     }
 
     if (dismissButton) {
       const id = dismissButton.dataset.id;
       if (!id) return;
-      const confirmed = window.confirm("Are you sure you want to move this case to dismissal?");
+      const confirmed = await confirmDialog({
+        title: "Move this case to Case Dismissal?",
+        message: "The case leaves the Major Offense log. You can restore it from the Case Dismissal page.",
+        confirmText: "Move to Dismissal",
+        danger: true,
+      });
       if (!confirmed) return;
 
+      dismissButton.disabled = true;
       try {
         await dismissMajorRow(id);
         sessionStorage.setItem("caseDismissalNotice", "Case moved to dismissal successfully.");
         window.location.href = CASE_DISMISSAL_PAGE;
       } catch (error) {
-        alert(error.message || "Unable to move case to dismissal.");
+        dismissButton.disabled = false;
+        toast(error.message || "Unable to move case to dismissal.", { type: "error" });
       }
     }
   });
@@ -3609,6 +3907,7 @@ function attachCancelEdit(form) {
 
 async function loadRecords() {
   try {
+    loadFailures.delete(tableBody);
     const queryContext = { orgId: await getScopedReadOrganizationId(), period: getAcademicPeriodRange() };
     const [periodRows, tagRows] = await Promise.all([
       fetchTableRows(TABLES.minor, "date_of_complaint", queryContext),
@@ -3620,6 +3919,7 @@ async function loadRecords() {
     applyMinorFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(tableBody);
     minorRecords = [];
     goodmoralTagMinorRecords = [];
     renderRows([]);
@@ -3629,6 +3929,7 @@ async function loadRecords() {
 
 async function loadMajorRecords() {
   try {
+    loadFailures.delete(majorTableBody);
     const queryContext = { orgId: await getScopedReadOrganizationId(), period: getAcademicPeriodRange() };
     const [periodRows, tagRows] = await Promise.all([
       fetchTableRows(TABLES.major, "date_of_complaint", queryContext),
@@ -3640,6 +3941,7 @@ async function loadMajorRecords() {
     applyMajorFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(majorTableBody);
     majorRecords = [];
     goodmoralTagMajorRecords = [];
     renderMajorRows([]);
@@ -3928,29 +4230,47 @@ async function loadAnalyticsSummary() {
   }
 }
 
+// Counts use the records loaded for the selected period, which already exclude
+// archived rows. "Pending" uses the same rule as Analytics (isRecordCompleted).
 async function loadDashboard() {
-  const activeCases =
-    minorRecords.length + majorRecords.length + uniformRecords.length + gatepassRecords.length + goodmoralRecords.length;
-  const pendingSanctions = [...minorRecords, ...majorRecords].filter(
-    (item) => !String(item.sanction || "").trim() || !item.date_of_sanction
-  ).length;
+  const offenseCases = minorRecords.length + majorRecords.length;
+  const pendingSanctions =
+    minorRecords.filter((record) => !isRecordCompleted("minor", record)).length +
+    majorRecords.filter((record) => !isRecordCompleted("major", record)).length;
+  const sanctioned = offenseCases - pendingSanctions;
+  const requests =
+    uniformRecords.length +
+    gatepassRecords.length +
+    goodmoralRecords.length +
+    idreplacementRecords.length +
+    leaveofabsenceRecords.length;
 
-  const followUpsDue = [...uniformRecords, ...gatepassRecords, ...goodmoralRecords].filter(
-    (item) => !String(item.time_out || "").trim()
-  ).length;
+  const setStat = (key, value) => {
+    document.querySelectorAll(`[data-stat='${key}']`).forEach((element) => {
+      element.textContent = value;
+    });
+  };
+  setStat("active", offenseCases);
+  setStat("pending", pendingSanctions);
+  setStat("resolvecases", sanctioned);
+  setStat("requests", requests);
+  setStat("resolved-rate", offenseCases ? `${Math.round((sanctioned / offenseCases) * 100)}% of offense cases` : "No offense cases yet");
+  setStat("total-records", `${offenseCases + requests} total`);
 
-  if (statActive) statActive.textContent = activeCases;
-  if (statPending) statPending.textContent = pendingSanctions;
-  if (statResolveCases) statResolveCases.textContent = activeCases - pendingSanctions;
-  if (statFollowups) statFollowups.textContent = followUpsDue;
+  const { year, semester } = getAcademicPeriod();
+  document.querySelectorAll("[data-period-label]").forEach((element) => {
+    element.textContent = `${semester} AY ${year}`;
+  });
 }
 
 async function loadUniformRecords() {
   try {
+    loadFailures.delete(uniformTableBody);
     uniformRecords = await fetchTableRows(TABLES.uniform, "date");
     applyUniformFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(uniformTableBody);
     uniformRecords = [];
     renderUniformRows([]);
     updateDashboardCounters();
@@ -3959,10 +4279,12 @@ async function loadUniformRecords() {
 
 async function loadGatepassRecords() {
   try {
+    loadFailures.delete(gatepassTableBody);
     gatepassRecords = await fetchTableRows(TABLES.gatepass, "date");
     applyGatepassFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(gatepassTableBody);
     gatepassRecords = [];
     renderGatepassRows([]);
     updateDashboardCounters();
@@ -3971,6 +4293,7 @@ async function loadGatepassRecords() {
 
 async function loadGoodmoralRecords() {
   try {
+    loadFailures.delete(goodmoralTableBody);
     const queryContext = { orgId: await getScopedReadOrganizationId(), period: getAcademicPeriodRange() };
     const [goodmoralRows, minorTagRows, majorTagRows] = await Promise.all([
       fetchTableRows(TABLES.goodmoral, "date", queryContext),
@@ -3984,6 +4307,7 @@ async function loadGoodmoralRecords() {
     applyGoodmoralFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(goodmoralTableBody);
     goodmoralRecords = [];
     renderGoodmoralRows([]);
     updateDashboardCounters();
@@ -3992,10 +4316,12 @@ async function loadGoodmoralRecords() {
 
 async function loadIdreplacementRecords() {
   try {
+    loadFailures.delete(idreplacementTableBody);
     idreplacementRecords = await fetchTableRows(TABLES.idreplacement, "date");
     applyIdreplacementFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(idreplacementTableBody);
     idreplacementRecords = [];
     renderIdreplacementRows([]);
     updateDashboardCounters();
@@ -4004,10 +4330,12 @@ async function loadIdreplacementRecords() {
 
 async function loadLeaveofabsenceRecords() {
   try {
+    loadFailures.delete(leaveofabsenceTableBody);
     leaveofabsenceRecords = await fetchTableRows(TABLES.leaveofabsence, "date");
     applyLeaveofabsenceFilters();
     updateDashboardCounters();
   } catch (error) {
+    loadFailures.add(leaveofabsenceTableBody);
     leaveofabsenceRecords = [];
     renderLeaveofabsenceRows([]);
     updateDashboardCounters();
@@ -4015,8 +4343,11 @@ async function loadLeaveofabsenceRecords() {
 }
 
 async function reloadAllDataForCurrentScope() {
+  analyticsDateRange = { from: "", to: "" };
+  syncAnalyticsDateControls("all");
   setAcademicPeriodLoading(true);
   try {
+    showTablesLoading();
     const [orgId, period] = await Promise.all([
       getScopedReadOrganizationId(),
       Promise.resolve(getAcademicPeriodRange()),
@@ -4058,6 +4389,24 @@ async function reloadAllDataForCurrentScope() {
     idreplacementRecords = idreplacementResult.status === "fulfilled" ? (idreplacementResult.value || []) : [];
     leaveofabsenceRecords = leaveofabsenceResult.status === "fulfilled" ? (leaveofabsenceResult.value || []) : [];
 
+    if (minorResult.status === "rejected") loadFailures.add(tableBody);
+    else loadFailures.delete(tableBody);
+    if (majorResult.status === "rejected") loadFailures.add(majorTableBody);
+    else loadFailures.delete(majorTableBody);
+    if (uniformResult.status === "rejected") loadFailures.add(uniformTableBody);
+    else loadFailures.delete(uniformTableBody);
+    if (gatepassResult.status === "rejected") loadFailures.add(gatepassTableBody);
+    else loadFailures.delete(gatepassTableBody);
+    if (goodmoralResult.status === "rejected") loadFailures.add(goodmoralTableBody);
+    else loadFailures.delete(goodmoralTableBody);
+    if (idreplacementResult.status === "rejected") loadFailures.add(idreplacementTableBody);
+    else loadFailures.delete(idreplacementTableBody);
+    if (leaveofabsenceResult.status === "rejected") loadFailures.add(leaveofabsenceTableBody);
+    else loadFailures.delete(leaveofabsenceTableBody);
+    if (loadFailures.size) {
+      toast("Some records could not be loaded. Check your connection and try again.", { type: "error" });
+    }
+
     flagGoodMoralFromMinor();
     applyMinorFilters();
     applyMajorFilters();
@@ -4092,13 +4441,12 @@ navButtons.forEach((button) => {
   });
 });
 
-// Back to Dashboard button
-const backToDashboardBtn = document.getElementById("back-to-dashboard-btn");
-if (backToDashboardBtn) {
-  backToDashboardBtn.addEventListener("click", () => {
-    switchTab("dashboard");
-  });
-}
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target.closest("[data-open-tab]") : null;
+  if (!target) return;
+  switchTab(target.dataset.openTab);
+  window.scrollTo({ top: 0, behavior: "smooth" });
+});
 
 heroButtons.forEach((button) => {
   button.addEventListener("click", () => {
@@ -4113,41 +4461,35 @@ heroButtons.forEach((button) => {
   });
 });
 
-const programButton = document.querySelector(".cards article:nth-child(1) .link");
-const archiveButton = document.querySelector(".cards article:nth-child(2) .link");
-const reportButton = document.querySelector(".cards article:nth-child(3) .link");
-
-if (programButton) {
-  programButton.addEventListener("click", () => {
-    window.location.href = "programs.html";
-  });
-}
-
-if (archiveButton) {
-  archiveButton.addEventListener("click", () => {
-    window.location.href = "archive.html";
-  });
-}
-
-if (reportButton) {
-  reportButton.addEventListener("click", () => {
-    switchTab("analytics");
-  });
-}
-
 switchTab(getPreferredTab(), { persist: false });
+// Back/forward and links like index.html#minor switch tabs without a reload.
+window.addEventListener("hashchange", () => {
+  const target = String(window.location.hash || "").replace(/^#/, "");
+  if (hasTab(target)) {
+    switchTab(target);
+    window.scrollTo(0, 0);
+  }
+});
+
+// The URL hash names the open tab; don't let the browser jump to the section.
+if (window.location.hash) {
+  if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+  window.addEventListener("load", () => setTimeout(() => window.scrollTo(0, 0), 0), { once: true });
+  requestAnimationFrame(() => window.scrollTo(0, 0));
+}
 initializeInsightModal();
 initializeSanctionPicker();
+initializeAnalyticsDateFilter();
 
 
 if (recordForm) {
   recordForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      formStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(formStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    formStatus.textContent = "Saving record...";
+    setFormStatus(formStatus, "Saving record...", "busy");
     const formData = new FormData(recordForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = recordForm.dataset.editId;
@@ -4157,11 +4499,12 @@ if (recordForm) {
       else await createRow(TABLES.minor, payload);
 
       setFormEditState(recordForm, false);
-      formStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(formStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadRecords();
       await loadDashboard();
     } catch (error) {
-      formStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(formStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4170,10 +4513,10 @@ if (majorForm) {
   majorForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      majorStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(majorStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    majorStatus.textContent = "Saving record...";
+    setFormStatus(majorStatus, "Saving record...", "busy");
     const formData = new FormData(majorForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = majorForm.dataset.editId;
@@ -4183,11 +4526,12 @@ if (majorForm) {
       else await createRow(TABLES.major, payload);
 
       setFormEditState(majorForm, false);
-      majorStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(majorStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadMajorRecords();
       await loadDashboard();
     } catch (error) {
-      majorStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(majorStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4196,10 +4540,10 @@ if (uniformForm) {
   uniformForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      uniformStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(uniformStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    uniformStatus.textContent = "Saving record...";
+    setFormStatus(uniformStatus, "Saving record...", "busy");
     const formData = new FormData(uniformForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = uniformForm.dataset.editId;
@@ -4209,11 +4553,12 @@ if (uniformForm) {
       else await createRow(TABLES.uniform, payload);
 
       setFormEditState(uniformForm, false);
-      uniformStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(uniformStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadUniformRecords();
       await loadDashboard();
     } catch (error) {
-      uniformStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(uniformStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4222,10 +4567,10 @@ if (gatepassForm) {
   gatepassForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      gatepassStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(gatepassStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    gatepassStatus.textContent = "Saving record...";
+    setFormStatus(gatepassStatus, "Saving record...", "busy");
     const formData = new FormData(gatepassForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = gatepassForm.dataset.editId;
@@ -4235,11 +4580,12 @@ if (gatepassForm) {
       else await createRow(TABLES.gatepass, payload);
 
       setFormEditState(gatepassForm, false);
-      gatepassStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(gatepassStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadGatepassRecords();
       await loadDashboard();
     } catch (error) {
-      gatepassStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(gatepassStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4248,7 +4594,7 @@ if (goodmoralForm) {
   goodmoralForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      goodmoralStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(goodmoralStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
     const formData = new FormData(goodmoralForm);
@@ -4258,7 +4604,7 @@ if (goodmoralForm) {
 
     if (offenseSummary.totalCount > 0) {
       pendingGoodmoralSubmission = { payload, editId };
-      goodmoralStatus.textContent = "Existing offense records found. Review the popup before saving.";
+      setFormStatus(goodmoralStatus, "Existing offense records found. Review the popup before saving.", "info");
       openGoodMoralOffenseModal({
         record: payload,
         mode: "confirm",
@@ -4267,7 +4613,7 @@ if (goodmoralForm) {
       return;
     }
 
-    goodmoralStatus.textContent = "Saving record...";
+    setFormStatus(goodmoralStatus, "Saving record...", "busy");
     await saveGoodMoralRecord(payload, editId);
   });
 }
@@ -4278,7 +4624,7 @@ if (goodmoralOffenseConfirmBtn) {
     const { payload, editId } = pendingGoodmoralSubmission;
     pendingGoodmoralSubmission = null;
     closeGoodMoralOffenseModal();
-    goodmoralStatus.textContent = "Saving record...";
+    setFormStatus(goodmoralStatus, "Saving record...", "busy");
     await saveGoodMoralRecord(payload, editId);
   });
 }
@@ -4304,10 +4650,10 @@ if (idreplacementForm) {
   idreplacementForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      idreplacementStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(idreplacementStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    idreplacementStatus.textContent = "Saving record...";
+    setFormStatus(idreplacementStatus, "Saving record...", "busy");
     const formData = new FormData(idreplacementForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = idreplacementForm.dataset.editId;
@@ -4317,11 +4663,12 @@ if (idreplacementForm) {
       else await createRow(TABLES.idreplacement, payload);
 
       setFormEditState(idreplacementForm, false);
-      idreplacementStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(idreplacementStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadIdreplacementRecords();
       await loadDashboard();
     } catch (error) {
-      idreplacementStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(idreplacementStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4330,10 +4677,10 @@ if (leaveofabsenceForm) {
   leaveofabsenceForm.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!canEditRecords()) {
-      leaveofabsenceStatus.textContent = "Read-only access: Head can view and export only.";
+      setFormStatus(leaveofabsenceStatus, "Read-only access: Head can view and export only.", "error");
       return;
     }
-    leaveofabsenceStatus.textContent = "Saving record...";
+    setFormStatus(leaveofabsenceStatus, "Saving record...", "busy");
     const formData = new FormData(leaveofabsenceForm);
     const payload = Object.fromEntries(formData.entries());
     const editId = leaveofabsenceForm.dataset.editId;
@@ -4343,11 +4690,12 @@ if (leaveofabsenceForm) {
       else await createRow(TABLES.leaveofabsence, payload);
 
       setFormEditState(leaveofabsenceForm, false);
-      leaveofabsenceStatus.textContent = editId ? "Record updated." : "Record saved.";
+      setFormStatus(leaveofabsenceStatus, editId ? "Record updated." : "Record saved.", "success");
+      toast(editId ? "Record updated." : "Record saved.", { type: "success" });
       await loadLeaveofabsenceRecords();
       await loadDashboard();
     } catch (error) {
-      leaveofabsenceStatus.textContent = error.message || "Something went wrong. Please try again.";
+      setFormStatus(leaveofabsenceStatus, error.message || "Something went wrong. Please try again.", "error");
     }
   });
 }
@@ -4496,6 +4844,49 @@ attachRowActions({
   reloadFn: loadLeaveofabsenceRecords,
 });
 
+// Give every record form a clear edit mode (label + cancel), and better
+// validation feedback, without repeating the markup in index.html.
+[
+  [recordForm, formStatus],
+  [majorForm, majorStatus],
+  [uniformForm, uniformStatus],
+  [gatepassForm, gatepassStatus],
+  [goodmoralForm, goodmoralStatus],
+  [idreplacementForm, idreplacementStatus],
+  [leaveofabsenceForm, leaveofabsenceStatus],
+].forEach(([form, statusElement]) => {
+  if (!form) return;
+  const submitButton = form.querySelector("button[type='submit']");
+  if (submitButton && !submitButton.dataset.submitLabel) {
+    submitButton.dataset.submitLabel = submitButton.textContent.trim() || "Save Record";
+  }
+  if (submitButton && !form.querySelector("[data-edit-cancel]")) {
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+    submitButton.replaceWith(actions);
+    const cancelButton = document.createElement("button");
+    cancelButton.type = "button";
+    cancelButton.className = "ghost is-hidden";
+    cancelButton.dataset.editCancel = "";
+    cancelButton.textContent = "Cancel Edit";
+    actions.append(submitButton, cancelButton);
+  }
+  form.querySelectorAll("input[name='contact_number']").forEach((input) => {
+    input.setAttribute("inputmode", "tel");
+    input.setAttribute("autocomplete", "off");
+  });
+  form.querySelectorAll(".form-grid input[type='text']").forEach((input) => {
+    if (!input.hasAttribute("autocomplete")) input.setAttribute("autocomplete", "off");
+  });
+  enhanceFormValidation(form, statusElement);
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && form.dataset.editId) {
+      setFormEditState(form, false);
+      setFormStatus(statusElement, "Edit cancelled.", "info");
+    }
+  });
+});
+
 attachCancelEdit(recordForm);
 attachCancelEdit(majorForm);
 attachCancelEdit(uniformForm);
@@ -4541,8 +4932,7 @@ attachCancelEdit(leaveofabsenceForm);
     }
 
     if (userAccount && userAccount.role === ROLE_ADMIN) {
-      alert("Admin account detected. Redirecting to Admin page...");
-      window.location.href = "admin.html";
+      window.location.replace("admin.html");
       return;
     }
 
