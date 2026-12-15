@@ -4,7 +4,7 @@ let client;
 
 function getSupabaseClient() {
   const url = process.env.SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const serviceKey = readServiceKey();
 
   if (!url || !serviceKey) {
     throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY environment variables.");
@@ -34,18 +34,36 @@ function decodeJwtPayload(token) {
   }
 }
 
-function hasServiceRolePrivileges() {
-  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
-  if (!key) return false;
+// Vercel values are often pasted with surrounding quotes or a trailing newline.
+function readServiceKey() {
+  return String(process.env.SUPABASE_SERVICE_ROLE_KEY || "")
+    .trim()
+    .replace(/^(['"])(.*)\1$/, "$2")
+    .trim();
+}
+
+// Why the service key is unusable, without revealing the key itself; null when it is fine.
+function getServiceKeyProblem() {
+  const key = readServiceKey();
+  if (!key) return "SUPABASE_SERVICE_ROLE_KEY is not set in this deployment.";
 
   // New Supabase secret keys are prefixed with sb_secret_.
-  if (key.startsWith("sb_secret_")) {
-    return true;
+  if (key.startsWith("sb_secret_")) return null;
+  if (key.startsWith("sb_publishable_")) {
+    return "SUPABASE_SERVICE_ROLE_KEY holds a publishable key; use the sb_secret_ key or the legacy service_role key.";
   }
 
   // Legacy JWT service role keys should contain role=service_role in payload.
   const payload = decodeJwtPayload(key);
-  return payload?.role === "service_role";
+  if (!payload) return "SUPABASE_SERVICE_ROLE_KEY is not a recognised Supabase key.";
+  if (payload.role !== "service_role") {
+    return `SUPABASE_SERVICE_ROLE_KEY holds the ${payload.role || "unknown"} key; use the service_role key.`;
+  }
+  return null;
+}
+
+function hasServiceRolePrivileges() {
+  return getServiceKeyProblem() === null;
 }
 
 // Columns a client may set on create/update. Everything else (id, archived, status,
@@ -314,6 +332,7 @@ function logApiFlow(step, details = {}) {
 module.exports = {
   getSupabaseClient,
   hasServiceRolePrivileges,
+  getServiceKeyProblem,
   pickEditableFields,
   buildCsv,
   getRequestUserContext,
