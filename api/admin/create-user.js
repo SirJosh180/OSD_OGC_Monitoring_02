@@ -1,6 +1,6 @@
 const {
   getSupabaseClient,
-  hasServiceRolePrivileges,
+  getServiceKeyProblem,
   getPayload,
   getRequestUserContext,
   ensureRole,
@@ -13,10 +13,10 @@ module.exports = async (req, res) => {
   }
 
   try {
-    if (!hasServiceRolePrivileges()) {
+    const keyProblem = getServiceKeyProblem();
+    if (keyProblem) {
       return res.status(503).json({
-        error:
-          "Server admin key is not configured for account provisioning. Please set a valid SUPABASE_SERVICE_ROLE_KEY.",
+        error: `Server admin key is not usable for account provisioning: ${keyProblem}`,
       });
     }
 

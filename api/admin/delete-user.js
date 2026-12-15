@@ -1,6 +1,6 @@
 const {
   getSupabaseClient,
-  hasServiceRolePrivileges,
+  getServiceKeyProblem,
   getPayload,
   getRequestUserContext,
   ensureRole,
@@ -18,10 +18,10 @@ module.exports = async (req, res) => {
 
     // Without the service role key the Auth user cannot be removed, and deleting only the
     // profile row would leave a login that still works. Refuse instead of half-deleting.
-    if (!hasServiceRolePrivileges()) {
+    const keyProblem = getServiceKeyProblem();
+    if (keyProblem) {
       return res.status(503).json({
-        error:
-          "Server admin key is not configured for account deletion. Please set a valid SUPABASE_SERVICE_ROLE_KEY.",
+        error: `Server admin key is not usable for account provisioning: ${keyProblem}`,
       });
     }
 
