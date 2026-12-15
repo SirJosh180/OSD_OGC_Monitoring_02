@@ -240,7 +240,7 @@ async function loadMinorOffenses() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name_of_student || "N/A")}</td>
           <td>${escapeHtml(record.offense || "N/A")}</td>
-          <td>${formatDate(record.date_of_complaint)}</td>
+          <td>${escapeHtml(formatDate(record.date_of_complaint))}</td>
           <td>${escapeHtml(record.sanction || "N/A")}</td>
           <td><span class="badge bg-warning">Recorded</span></td>
         </tr>
@@ -309,7 +309,7 @@ async function loadMajorOffenses() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name_of_student || "N/A")}</td>
           <td>${escapeHtml(record.offense || "N/A")}</td>
-          <td>${formatDate(record.date_of_complaint)}</td>
+          <td>${escapeHtml(formatDate(record.date_of_complaint))}</td>
           <td>${escapeHtml(record.sanction || "N/A")}</td>
           <td><span class="badge bg-danger">Major</span></td>
         </tr>
@@ -371,7 +371,7 @@ async function loadUniformViolations() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name || "N/A")}</td>
           <td>${escapeHtml(record.reason || "N/A")}</td>
-          <td>${formatDate(record.date)}</td>
+          <td>${escapeHtml(formatDate(record.date))}</td>
           <td>${escapeHtml(record.time_in || "N/A")} - ${escapeHtml(record.time_out || "N/A")}</td>
           <td><span class="badge bg-warning">Recorded</span></td>
         </tr>
@@ -432,7 +432,7 @@ async function loadGatepassRequests() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name || "N/A")}</td>
           <td>${escapeHtml(record.reason || "N/A")}</td>
-          <td>${formatDate(record.date)}</td>
+          <td>${escapeHtml(formatDate(record.date))}</td>
           <td>${escapeHtml(record.time_out || "N/A")}</td>
           <td>${escapeHtml(record.time_in || "N/A")}</td>
           <td><span class="badge bg-success">Approved</span></td>
@@ -494,7 +494,7 @@ async function loadGoodMoralRequests() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name || "N/A")}</td>
           <td>${escapeHtml(record.purpose || "N/A")}</td>
-          <td>${formatDate(record.date)}</td>
+          <td>${escapeHtml(formatDate(record.date))}</td>
           <td>${escapeHtml(record.time_in || "N/A")} - ${escapeHtml(record.time_out || "N/A")}</td>
           <td><span class="badge bg-success">Approved</span></td>
         </tr>
@@ -555,7 +555,7 @@ async function loadIdReplacementRequests() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name || "N/A")}</td>
           <td>${escapeHtml(record.reason || "N/A")}</td>
-          <td>${formatDate(record.date)}</td>
+          <td>${escapeHtml(formatDate(record.date))}</td>
           <td>${escapeHtml(record.time_out || "N/A")}</td>
           <td>${escapeHtml(record.time_in || "N/A")}</td>
           <td><span class="badge bg-success">Approved</span></td>
@@ -617,7 +617,7 @@ async function loadLeaveOfAbsenceRequests() {
           <td><strong>${escapeHtml(record.sr_code || "N/A")}</strong></td>
           <td>${escapeHtml(record.name || "N/A")}</td>
           <td>${escapeHtml(record.semester_period_covered || "N/A")}</td>
-          <td>${formatDate(record.date)}</td>
+          <td>${escapeHtml(formatDate(record.date))}</td>
           <td>${escapeHtml(record.time_out || "N/A")}</td>
           <td>${escapeHtml(record.time_in || "N/A")}</td>
           <td><span class="badge bg-success">Approved</span></td>

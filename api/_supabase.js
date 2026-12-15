@@ -48,9 +48,54 @@ function hasServiceRolePrivileges() {
   return payload?.role === "service_role";
 }
 
+// Columns a client may set on create/update. Everything else (id, archived, status,
+// organization_id, academic_year, semester, created_at) is controlled by the server.
+const OFFENSE_COLUMNS = [
+  "date_of_complaint",
+  "name_of_student",
+  "sr_code",
+  "year_program",
+  "sex",
+  "contact_number",
+  "complainant",
+  "written_reply",
+  "date_of_hearing",
+  "offense",
+  "sanction",
+  "date_of_suspension",
+  "date_of_post_counseling",
+];
+const VISIT_COLUMNS = ["date", "time_in", "time_out", "name", "sr_code", "course", "sex"];
+
+const EDITABLE_COLUMNS = {
+  minor_offenses: OFFENSE_COLUMNS,
+  major_offenses: OFFENSE_COLUMNS,
+  non_wearing_uniform: [...VISIT_COLUMNS, "reason"],
+  gatepass: [...VISIT_COLUMNS, "reason"],
+  good_moral: [...VISIT_COLUMNS, "purpose"],
+  id_replacement: [...VISIT_COLUMNS, "reason"],
+  leave_of_absence: [...VISIT_COLUMNS, "semester_period_covered"],
+};
+
+function pickEditableFields(table, payload) {
+  const columns = EDITABLE_COLUMNS[table];
+  if (!columns) {
+    throw new Error(`No editable column list for table ${table}.`);
+  }
+  const result = {};
+  for (const column of columns) {
+    if (payload && Object.prototype.hasOwnProperty.call(payload, column)) {
+      result[column] = payload[column];
+    }
+  }
+  return result;
+}
+
 function toCsvValue(value) {
-  const text = String(value ?? "");
-  if (/[",\n]/.test(text)) {
+  let text = String(value ?? "");
+  // A leading = + - @ (or tab/CR) makes spreadsheet apps run the cell as a formula.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\r\n]/.test(text)) {
     return `"${text.replace(/"/g, '""')}"`;
   }
   return text;
@@ -269,6 +314,7 @@ function logApiFlow(step, details = {}) {
 module.exports = {
   getSupabaseClient,
   hasServiceRolePrivileges,
+  pickEditableFields,
   buildCsv,
   getRequestUserContext,
   getScopedOrganizationId,

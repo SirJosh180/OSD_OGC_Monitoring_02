@@ -3,7 +3,8 @@ require("dotenv").config();
 const { getSupabaseClient, hasServiceRolePrivileges } = require("../api/_supabase");
 
 const ADMIN_EMAIL = (process.env.SEED_ADMIN_EMAIL || "admin@example.com").trim().toLowerCase();
-const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || "Pass@12345";
+// No default: a password committed to the repo is known to anyone who can read it.
+const ADMIN_PASSWORD = process.env.SEED_ADMIN_PASSWORD || "";
 const ADMIN_FULL_NAME = process.env.SEED_ADMIN_FULL_NAME || "System Admin";
 
 async function findAuthUserByEmail(supabase, email) {
@@ -24,6 +25,10 @@ async function findAuthUserByEmail(supabase, email) {
 }
 
 async function seedAdmin() {
+  if (ADMIN_PASSWORD.length < 12) {
+    throw new Error("Set SEED_ADMIN_PASSWORD (at least 12 characters) before seeding the admin account.");
+  }
+
   if (!hasServiceRolePrivileges()) {
     throw new Error("SUPABASE_SERVICE_ROLE_KEY is missing or is not a service role key.");
   }
@@ -75,7 +80,7 @@ async function seedAdmin() {
   console.log("");
   console.log("Admin login credentials:");
   console.log(`  email:    ${ADMIN_EMAIL}`);
-  console.log(`  password: ${ADMIN_PASSWORD}`);
+  console.log("  password: (the value of SEED_ADMIN_PASSWORD)");
 }
 
 seedAdmin().catch((error) => {

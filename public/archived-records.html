@@ -10,9 +10,10 @@
       integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH"
       crossorigin="anonymous"
     />
-    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="styles.css?v=3" />
   </head>
   <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="ambient">
       <div class="orb orb-1"></div>
       <div class="orb orb-2"></div>
@@ -40,8 +41,7 @@
             <img src="assets/logo.png" alt="Batangas State University logo" />
           </div>
           <div>
-            <p class="brand-title">Archived Records</p>
-            <p class="brand-subtitle">Restore or permanently delete archived records</p>
+            <p class="brand-title">OSD &amp; OGC Monitoring - Coordinator</p>
           </div>
         </div>
       </div>
@@ -61,52 +61,63 @@
         </div>
         <div class="academic-period-display" id="archive-period-display"></div>
       </div>
-
-      <a href="index.html" class="back-btn" aria-label="Back to Dashboard">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="19" y1="12" x2="5" y2="12"></line>
-          <polyline points="12 19 5 12 12 5"></polyline>
-        </svg>
-        Back
-      </a>
     </header>
 
-    <div class="offcanvas offcanvas-start sidebar-modal" tabindex="-1" id="sidebarNav" aria-labelledby="sidebarNavLabel">
+    <div class="offcanvas-xl offcanvas-start sidebar-modal app-sidebar" tabindex="-1" id="sidebarNav" aria-labelledby="sidebarNavLabel">
       <div class="offcanvas-header">
         <h5 class="offcanvas-title" id="sidebarNavLabel">Navigation</h5>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
       </div>
       <div class="offcanvas-body">
-        <nav class="nav nav-sidebar">
-          <a href="index.html" class="nav-btn">Back to Dashboard</a>
-          <button class="nav-btn active" data-tab="minor">Minor Offense</button>
-          <button class="nav-btn" data-tab="major">Major Offense</button>
-          <button class="nav-btn" data-tab="uniform">Non-Wearing Uniform</button>
-          <button class="nav-btn" data-tab="gatepass">Gatepass</button>
-          <button class="nav-btn" data-tab="goodmoral">Good Moral</button>
-          <button class="nav-btn" data-tab="idreplacement">ID Replacement</button>
-          <button class="nav-btn" data-tab="leaveofabsence">Leave of Absence</button>
-          <button class="nav-btn" id="logout-btn">Logout</button>
+        <a class="sidebar-brand" href="index.html#dashboard">
+          <img src="assets/logo.png" alt="" />
+          <span>
+            <strong>OSD &amp; OGC</strong>
+            <small>Monitoring System</small>
+          </span>
+        </a>
+        <nav class="nav nav-sidebar" aria-label="Main">
+          <p class="nav-section">Overview</p>
+          <a href="index.html#dashboard" class="nav-btn">Dashboard</a>
+          <a href="index.html#analytics" class="nav-btn">Analytics</a>
+          <p class="nav-section">Logsheets</p>
+          <a href="index.html#minor" class="nav-btn">Minor Offense</a>
+          <a href="index.html#major" class="nav-btn">Major Offense</a>
+          <a href="index.html#uniform" class="nav-btn">Non-Wearing Uniform</a>
+          <a href="index.html#gatepass" class="nav-btn">Gatepass</a>
+          <a href="index.html#goodmoral" class="nav-btn">Good Moral</a>
+          <a href="index.html#idreplacement" class="nav-btn">ID Replacement</a>
+          <a href="index.html#leaveofabsence" class="nav-btn">Leave of Absence</a>
+          <p class="nav-section">Records</p>
+          <a href="archived-records.html" class="nav-btn active" aria-current="page">Archived Records</a>
+          <a href="case-dismissal.html" class="nav-btn">Case Dismissal</a>
+          <button type="button" class="nav-btn nav-btn-logout" id="logout-btn">Logout</button>
         </nav>
       </div>
     </div>
 
-    <main class="container-fluid container-xl">
-      <div class="hero" style="margin-bottom: 2rem;">
+    <main id="main-content" tabindex="-1" class="container-fluid container-xl">
+      <div class="page-header">
         <div>
-          <p class="eyebrow">Archive Management</p>
           <h1>Archived Records</h1>
-          <p class="lead">
-            Archived records can be restored back to active records, or permanently deleted.
-          </p>
+          <p class="lead">Restore archived records to their logsheet, or delete them permanently.</p>
         </div>
+      </div>
+      <div class="archive-tabs" role="tablist" aria-label="Logsheet">
+          <button type="button" class="archive-tab active" role="tab" aria-selected="true" data-archive-tab="minor">Minor Offense</button>
+          <button type="button" class="archive-tab" role="tab" aria-selected="false" data-archive-tab="major">Major Offense</button>
+          <button type="button" class="archive-tab" role="tab" aria-selected="false" data-archive-tab="uniform">Non-Wearing Uniform</button>
+          <button type="button" class="archive-tab" role="tab" aria-selected="false" data-archive-tab="gatepass">Gatepass</button>
+          <button type="button" class="archive-tab" role="tab" aria-selected="false" data-archive-tab="goodmoral">Good Moral</button>
+          <button type="button" class="archive-tab" role="tab" aria-selected="false" data-archive-tab="idreplacement">ID Replacement</button>
+          <button type="button" class="archive-tab" role="tab" aria-selected="false" data-archive-tab="leaveofabsence">Leave of Absence</button>
       </div>
 
       <!-- Minor Offenses -->
       <section id="minor" class="tab active">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>Minor Offenses</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -133,7 +144,7 @@
       <section id="major" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>Major Offenses</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -160,7 +171,7 @@
       <section id="uniform" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>Non-Wearing Uniform</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -187,7 +198,7 @@
       <section id="gatepass" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>Gatepass Requests</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -214,7 +225,7 @@
       <section id="goodmoral" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>Good Moral Requests</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -241,7 +252,7 @@
       <section id="idreplacement" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>ID Replacement Requests</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -268,7 +279,7 @@
       <section id="leaveofabsence" class="tab">
         <div class="sheet">
           <div class="log-title">
-            <h2>ARCHIVED RECORDS</h2>
+            <h2>Archived records</h2>
             <h3>Leave of Absence Requests</h3>
           </div>
           <div class="table-wrap table-responsive">
@@ -292,9 +303,9 @@
       </section>
     </main>
 
-    <script src="runtime-config.js?v=5"></script>
+    <script src="runtime-config.js?v=6"></script>
     <script type="module" src="auth-guard.js?v=5"></script>
-    <script type="module" src="archived-records.js?v=5"></script>
+    <script type="module" src="archived-records.js?v=7"></script>
     <script
       src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
       integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz"

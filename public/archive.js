@@ -80,8 +80,10 @@ const TABLE_MAP = {
 };
 
 function toCsvValue(value) {
-  const text = String(value ?? "");
-  if (/[",\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  let text = String(value ?? "");
+  // A leading = + - @ (or tab/CR) makes spreadsheet apps run the cell as a formula.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+  if (/[",\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 

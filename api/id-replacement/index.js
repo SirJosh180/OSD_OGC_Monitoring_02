@@ -1,6 +1,7 @@
 const {
   getSupabaseClient,
   getPayload,
+  pickEditableFields,
   getRequestUserContext,
   getScopedOrganizationId,
   applyOrganizationScope,
@@ -48,15 +49,15 @@ module.exports = async (req, res) => {
       const missing = REQUIRED_FIELDS.filter((field) => !payload[field]);
       if (missing.length) return res.status(400).json({ error: `Missing fields: ${missing.join(", ")}` });
 
-      const { organization_id, ...safePayload } = payload;
-      const academicPeriod = getAcademicPeriodFromPayload(safePayload);
+      const safePayload = pickEditableFields("id_replacement", payload);
+      const academicPeriod = getAcademicPeriodFromPayload(payload);
       if (!academicPeriod) {
         return res.status(400).json({ error: "Missing or invalid academic_year/semester." });
       }
 
       logApiFlow("id_replacement.POST.payload", {
         organizationId: context.organizationId,
-        payload: safePayload,
+        fields: Object.keys(safePayload),
       });
 
       const { data, error } = await supabase
